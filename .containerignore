@@ -1,0 +1,8 @@
+# not needed in the image
+.git
+.github
+docs
+host
+quadlet
+tools
+**/__pycache__

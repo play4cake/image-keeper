@@ -1,0 +1,4 @@
+# image-keeper: holds only the socket of the proxy (podman.sock). The proxy mounts it read-write,
+# image-keeper read only; on the host it is under /var/lib/containers/storage/volumes (root only).
+[Volume]
+VolumeName=image-keeper-proxy

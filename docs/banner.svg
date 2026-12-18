@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#120f26"/><stop offset="0.6" stop-color="#1d1740"/><stop offset="1" stop-color="#2a2159"/>
+    </linearGradient>
+    <linearGradient id="box" gradientUnits="userSpaceOnUse" x1="18" y1="82" x2="208" y2="224">
+      <stop offset="0" stop-color="#4aa8ff"/><stop offset="1" stop-color="#9a5be0"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#ffa63d"/>
+    </linearGradient>
+    <pattern id="dots" width="40" height="40" patternUnits="userSpaceOnUse">
+      <circle cx="20" cy="20" r="1.2" fill="#b9a8ff"/>
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="320" fill="url(#bg)"/>
+  <rect width="1280" height="320" fill="url(#dots)" opacity="0.13"/>
+  <g transform="translate(70,58) scale(0.78)">
+    <rect x="18" y="82" width="190" height="142" rx="16" fill="#171233" stroke="url(#box)" stroke-width="14"/>
+    <g stroke="url(#box)" stroke-width="10" stroke-linecap="round">
+      <path d="M58 116 V190 M96 116 V190 M134 116 V190"/>
+    </g>
+    <circle cx="184" cy="74" r="62" fill="#171233"/>
+    <path d="M202 42.8 A36 36 0 1 1 152.8 56" fill="none" stroke="url(#gold)" stroke-width="14" stroke-linecap="round"/>
+    <path d="M140.5 51.2 L163.1 64.2 L160.8 42.1 Z" fill="#ffd36a" stroke="#ffd36a" stroke-width="6" stroke-linejoin="round"/>
+    <circle cx="184" cy="74" r="9" fill="url(#gold)"/>
+  </g>
+  <text x="300" y="140" font-family="DejaVu Sans, Noto Sans, sans-serif" font-weight="bold" font-size="54" fill="#ffffff">image-keeper</text>
+  <text x="302" y="184" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="22" fill="#d9d2ff">your local images come back after a prune</text>
+  <text x="302" y="226" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="16" letter-spacing="1" fill="#a99be0">Podman  ·  Quadlet  ·  Telegram  ·  Prometheus</text>
+  <rect x="910" y="46" width="300" height="46" rx="15" fill="#171233" stroke="#5ee6a0" stroke-opacity="0.7" stroke-width="2"/>
+  <circle cx="935" cy="69" r="7" fill="#5ee6a0"/>
+  <text x="954" y="75" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="17" fill="#ece8ff"><tspan font-weight="bold">web:2.1</tspan> · copy saved</text>
+  <rect x="944" y="104" width="300" height="46" rx="15" fill="#171233" stroke="#ff6f7d" stroke-opacity="0.7" stroke-width="2"/>
+  <circle cx="969" cy="127" r="7" fill="#ff6f7d"/>
+  <text x="988" y="133" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="17" fill="#ece8ff"><tspan font-weight="bold">prune -a</tspan> · image gone</text>
+  <rect x="910" y="162" width="300" height="46" rx="15" fill="#171233" stroke="#ffd75e" stroke-opacity="0.7" stroke-width="2"/>
+  <circle cx="935" cy="185" r="7" fill="#ffd75e"/>
+  <text x="954" y="191" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="17" fill="#ece8ff"><tspan font-weight="bold">web</tspan> · loaded from the copy</text>
+  <rect x="944" y="220" width="300" height="46" rx="15" fill="#171233" stroke="#7cc4ff" stroke-opacity="0.7" stroke-width="2"/>
+  <circle cx="969" cy="243" r="7" fill="#7cc4ff"/>
+  <text x="988" y="249" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="17" fill="#ece8ff"><tspan font-weight="bold">web</tspan> · started, no registry</text>
+</svg>

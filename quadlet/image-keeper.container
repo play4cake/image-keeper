@@ -1,0 +1,54 @@
+# image-keeper: saves copies of the local images your Quadlet units use (install.sh fills in @...@).
+[Unit]
+Description=image-keeper: copies of local images used by Quadlet units
+Wants=image-keeper-proxy.service
+After=image-keeper-proxy.service
+
+[Container]
+ContainerName=image-keeper
+Image=localhost/image-keeper:@VERSION@
+# built on this host: never pulled
+Pull=never
+Notify=healthy
+# its own network, only to reach Telegram; Podman is reached through the proxy socket (Volume= below)
+Network=image-keeper.network
+# the host name is the default label in the messages, as in the host hook
+HostName=%H
+# /health and /metrics: not published on the host, but the host itself and the containers on the
+# image-keeper network can open them
+ExposeHostPort=9890
+# settings: the bot of container-notify (install.sh drops this line if that file does not exist),
+# then /etc/image-keeper.env on top of it; the host hook reads the same two files
+EnvironmentFile=/etc/container-notify.env
+EnvironmentFile=/etc/image-keeper.env
+# time zone of the host, for the times in the messages
+Environment=TZ=@TZ@
+Environment=PODMAN_API=unix:///proxy/podman.sock KEEP_DIR=/data QUADLET_DIR=/quadlet STATUS_PORT=9890
+# the Quadlet folder of the host, read only, and the copies. SELinux separation is off for this
+# container: with it on, the Quadlet folder (a system folder) would have to be relabeled
+SecurityLabelDisable=true
+Volume=/etc/containers/systemd:/quadlet:ro
+Volume=/var/lib/image-keeper:/data
+Volume=image-keeper-proxy.volume:/proxy:ro
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=all
+NoNewPrivileges=true
+PodmanArgs=--memory=192m --pids-limit=64
+HealthCmd=python -m image_keeper healthcheck
+HealthInterval=1m
+HealthTimeout=10s
+HealthRetries=3
+HealthStartupCmd=python -m image_keeper healthcheck
+HealthStartupInterval=2s
+HealthStartupRetries=30
+HealthStartupSuccess=1
+LogDriver=journald
+StopTimeout=20
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,3 @@
+# image-keeper: its own network, only to reach Telegram (the proxy has no network)
+[Network]
+NetworkName=image-keeper

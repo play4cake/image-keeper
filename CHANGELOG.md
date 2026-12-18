@@ -1,0 +1,35 @@
+# Changelog
+
+## 1.0.0 — 2026-12-19
+
+First public version. It grew from a host script that did the same with a systemd timer, without alerts.
+
+- A small service in a container (`localhost/image-keeper`, Python 3.13 on Alpine): every minute it reads
+  `Image=` of the Quadlet units and the list of images, and saves a copy (`podman save` through the API,
+  `zstd`) of every local image whose ID changed. Copies of images no unit uses are removed; nothing is
+  removed when no units are found at all. Units in subfolders and `Image = "..."` with spaces and quotes
+  are read; `users/` (rootless) is skipped.
+- Its own read-only proxy to the Podman socket, a second container from the same image: no network at
+  all, a unix socket in a volume only the service mounts, and only four requests pass (the list of
+  images, `save` of one image, `_ping`, `version`); everything else gets 403 and never reaches Podman.
+  Both containers run without capabilities, with a read-only root file system and memory and process
+  limits.
+- A host hook, `image-keeper ensure <unit>`, from one drop-in for every `.container`: a missing image is
+  loaded from its copy before the unit starts. It works without the service and brings back the
+  service's own image. Template units (`worker@3` -> `worker@.container`) work too. The copies folder
+  can be written by the service, so the hook unpacks a copy into a folder only root can open and loads
+  it only if it holds exactly the image the unit names, under that name. It reads its settings as plain
+  `KEY=value` lines (nothing is run) and keeps its own state in `/run/image-keeper`.
+- Telegram, optional: image loaded from a copy, a start that can't be helped, a failed save, a lost image
+  without a copy, low disk space, the Podman API not answering. One message per problem and a quiet one
+  when it is over, repeated every `ALERT_REPEAT_HOURS` while still true; messages wait on disk if Telegram
+  can't be reached. English and Russian. Settings: `/etc/image-keeper.env` on top of
+  `/etc/container-notify.env`, the same for the service and the hook.
+- `/health` for the container healthcheck (`Notify=healthy`) and `/metrics` for Prometheus on port 9890,
+  not published on the host.
+- Logs: the journal plus a rotated file (1 MB x 3 by default); the same line at most once an hour.
+- `install.sh`: builds the image, installs the hook, the drop-in and four Quadlet files, checks that
+  Quadlet applies the drop-in, restarts only what changed; `--uninstall` keeps copies, settings and image.
+- Tests against a fake Podman API, a fake podman and a fake Bot API (also inside the image build);
+  an end-to-end test for a disposable host; ShellCheck, a secrets audit and the whole chain against a
+  real Podman in CI.

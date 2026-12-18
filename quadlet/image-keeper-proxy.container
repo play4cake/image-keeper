@@ -1,0 +1,43 @@
+# image-keeper: a read-only proxy in front of the Podman socket (the same image, "python -m image_keeper
+# proxy"). It has no network at all: it listens on a unix socket in the volume image-keeper-proxy, which
+# only image-keeper mounts, and passes on only GET of /images/json, /images/<name>/get, /_ping, /version.
+[Unit]
+Description=image-keeper: read-only proxy to the Podman socket (images only)
+Wants=podman.socket
+After=podman.socket
+
+[Container]
+ContainerName=image-keeper-proxy
+Image=localhost/image-keeper:@VERSION@
+# built on this host: never pulled
+Pull=never
+Exec=proxy
+Notify=healthy
+Network=none
+Environment=PODMAN_SOCKET=/podman.sock PROXY_SOCKET=/proxy/podman.sock
+# the Podman socket belongs to root (660); SELinux separation is off for this container, otherwise it
+# can't connect to the socket of the container runtime
+SecurityLabelDisable=true
+Volume=/run/podman/podman.sock:/podman.sock:ro
+Volume=image-keeper-proxy.volume:/proxy
+ReadOnly=true
+DropCapability=all
+NoNewPrivileges=true
+PodmanArgs=--memory=64m --pids-limit=32
+HealthCmd=python -m image_keeper proxy-check
+HealthInterval=1m
+HealthTimeout=10s
+HealthRetries=3
+HealthStartupCmd=python -m image_keeper proxy-check
+HealthStartupInterval=2s
+HealthStartupRetries=30
+HealthStartupSuccess=1
+LogDriver=journald
+StopTimeout=10
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

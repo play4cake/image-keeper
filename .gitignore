@@ -1,0 +1,10 @@
+# real settings with your bot token: never publish them
+*.env
+*.env?*
+!*.env.example
+# editor leftovers
+*.bak
+*.old
+*.save
+*~
+*.sw?

@@ -1,0 +1,335 @@
+#!/usr/bin/env bash
+# image-keeper (host hook): loads a lost local image back from its copy right before a Quadlet unit
+# starts. The copies are saved by the image-keeper container; this script only reads them.
+#
+#   image-keeper ensure <unit>   before a unit starts: its image is gone -> load it from the copy
+#   image-keeper status          what is protected and what is not (exit 1 if anything is not)
+#   image-keeper test            send a test message to Telegram
+#   image-keeper version
+#
+# It runs from a drop-in for every .container (ExecStartPre=-image-keeper ensure %N), so it works
+# even when the image-keeper container itself is down, and can load the image of that container too.
+# Settings: /etc/container-notify.env (if it exists: one bot for both), then /etc/image-keeper.env
+# on top of it - the same two files the container reads. IMAGE_KEEPER_ENV=<file>: only that file.
+# Logs: journalctl -t image-keeper
+set -uo pipefail
+
+VERSION=1.0.0
+SHARED_ENV=/etc/container-notify.env
+ENV_FILE="${IMAGE_KEEPER_ENV:-/etc/image-keeper.env}"
+
+# Settings come only from the settings files, never from the environment of the unit that starts.
+SETTINGS=(TG_BOT_TOKEN TG_CHAT_ID TG_THREAD_ID TG_API_URL HOST_LABEL UI_LANG KEEP_REGEX ALERT_REPEAT_HOURS
+          LOCK_WAIT KEEP_DIR QUADLET_DIR STATE_DIR LOCK_FILE)
+unset "${SETTINGS[@]}"
+
+now() { printf '%(%s)T' -1; }
+
+# Under systemd stdout already goes to the journal, so there it is logger only (the tag
+# "image-keeper" is then the same in ExecStartPre of other units). In a terminal: also stderr.
+log() {
+  if command -v logger >/dev/null 2>&1; then
+    logger -t image-keeper -- "$*" 2>/dev/null || true
+    [[ -n "${JOURNAL_STREAM:-}" ]] && return 0
+  fi
+  printf '%s\n' "$*" >&2
+}
+
+# A settings file holds plain KEY=value lines, the same that podman --env-file reads: nothing in it
+# is run, and only the keys above are taken. One pair of quotes around a value is dropped. The file
+# holds the bot token, so it must belong to root (or to the user who runs the script) and nobody
+# else may write to it.
+SETTINGS_FILES=
+load_settings() {   # load_settings <file>
+  local f="$1" owner mode line key value
+  [[ -e "$f" ]] || return 0
+  [[ -f "$f" && -r "$f" ]] || { log "can't read $f: its settings are ignored"; return 0; }
+  read -r owner mode < <(stat -Lc '%u %a' "$f")
+  [[ "$mode" =~ ^[0-7]+$ ]] || { log "can't check the owner of $f: its settings are ignored"; return 0; }
+  if [[ "$owner" != 0 && "$owner" != "$EUID" ]] || (( 8#$mode & 8#022 )); then
+    log "$f is ignored: it must belong to root and must not be writable by group or others"
+    return 0
+  fi
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Z_][A-Z0-9_]*)=(.*)$ ]] || continue
+    key="${BASH_REMATCH[2]}" value="${BASH_REMATCH[3]%$'\r'}"
+    [[ " ${SETTINGS[*]} " == *" $key "* ]] || continue
+    value="${value#"${value%%[![:space:]]*}"}"; value="${value%"${value##*[![:space:]]}"}"
+    if [[ "$value" =~ ^\"(.*)\"$ || "$value" =~ ^\'(.*)\'$ ]]; then value="${BASH_REMATCH[1]}"; fi
+    printf -v "$key" '%s' "$value"
+  done < "$f"
+  SETTINGS_FILES+="${SETTINGS_FILES:+ + }$f"
+}
+if [[ -n "${IMAGE_KEEPER_ENV:-}" ]]; then
+  load_settings "$IMAGE_KEEPER_ENV"
+else
+  load_settings "$SHARED_ENV"
+  load_settings "$ENV_FILE"
+fi
+
+KEEP_DIR="${KEEP_DIR:-/var/lib/image-keeper}"
+QUADLET_DIR="${QUADLET_DIR:-/etc/containers/systemd}"
+STATE_DIR="${STATE_DIR:-/run/image-keeper}"
+KEEP_REGEX="${KEEP_REGEX:-^localhost/}"
+ALERT_REPEAT_HOURS="${ALERT_REPEAT_HOURS:-24}"
+LOCK_WAIT="${LOCK_WAIT:-80}"
+LOCK_FILE="${LOCK_FILE:-/run/image-keeper.lock}"
+HOST_LABEL="${HOST_LABEL:-$(uname -n)}"
+UI_LANG="${UI_LANG:-en}"
+TG_API_URL="${TG_API_URL:-https://api.telegram.org}"
+
+num() {   # num <variable> <default>: a whole number or the default
+  [[ "${!1}" =~ ^[0-9]+$ ]] && return 0
+  log "$1 must be a whole number, using $2"
+  printf -v "$1" '%s' "$2"
+}
+num ALERT_REPEAT_HOURS 24
+num LOCK_WAIT 80
+
+t()    { if [[ "$UI_LANG" == ru ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }   # EN RU
+html() { local s="${1//&/&amp;}"; s="${s//</&lt;}"; printf '%s' "${s//>/&gt;}"; }
+
+# ---------------------------------------------------------------------------
+# Telegram: optional. Without TG_BOT_TOKEN and TG_CHAT_ID nothing is sent.
+# ---------------------------------------------------------------------------
+tg_ready() { [[ -n "${TG_BOT_TOKEN:-}" && -n "${TG_CHAT_ID:-}" ]]; }
+
+# tg_post <loud 0|1> <html>: one try, at most 10 s (at boot the network may not be up yet).
+# The token goes to curl through stdin, so it is not in the process list.
+tg_post() {
+  local silent=true http
+  [[ "$1" == 1 ]] && silent=false
+  http=$(printf 'url = "%s/bot%s/sendMessage"\n' "$TG_API_URL" "$TG_BOT_TOKEN" |
+    curl -sS -K - --max-time 10 -o /dev/null -w '%{http_code}' \
+      --data-urlencode "chat_id=${TG_CHAT_ID}" \
+      ${TG_THREAD_ID:+--data-urlencode "message_thread_id=${TG_THREAD_ID}"} \
+      --data-urlencode "text=$2" \
+      -d "parse_mode=HTML" -d "disable_notification=${silent}" -d "disable_web_page_preview=true" 2>/dev/null)
+  [[ "$http" == 200 ]]
+}
+
+footer() { printf '<i>%s</i>' "$(html "🖥 ${HOST_LABEL} · image-keeper")"; }
+
+# notify <loud 0|1> <text>: if Telegram can't be reached now (at boot, for example), the message
+# waits in the outbox; the image-keeper container sends it on its next pass.
+notify() {
+  tg_ready || return 0
+  local text
+  text="$(html "$2")"$'\n'"$(footer)"
+  tg_post "$1" "$text" && return 0
+  queue "$1" "$text"$'\n'"<i>⏳ $(t "sent late, it happened at" "отправлено позже, событие в") $(date '+%F %H:%M')</i>"
+}
+
+# The outbox is in the copies folder, which the container can write to as well. So the file is
+# written from inside that folder (cd -P, then a check of where we really are) and never over an
+# existing name: a link put there can't send it anywhere else.
+queue() {   # queue <loud 0|1> <html>
+  local name rc
+  name="$(date +%s%N)-$$.msg"
+  (
+    set -C
+    keep=$(cd -P -- "$KEEP_DIR" 2>/dev/null && pwd) || exit 1
+    [[ -d "$KEEP_DIR/.outbox" ]] || mkdir -m 700 -- "$KEEP_DIR/.outbox" 2>/dev/null
+    { cd -P -- "$KEEP_DIR/.outbox" && [[ "$PWD" == "$keep/.outbox" ]]; } 2>/dev/null || exit 1
+    (( $(find . -maxdepth 1 -name '*.msg' | wc -l) < 50 )) || exit 2
+    printf '%s\n%s' "$1" "$2" > "./$name"
+  ) 2>/dev/null
+  rc=$?
+  case $rc in
+    0) log "Telegram can't be reached: the message waits in $KEEP_DIR/.outbox" ;;
+    2) log "Telegram can't be reached and the outbox is full: message dropped" ;;
+    *) log "Telegram can't be reached and $KEEP_DIR/.outbox is not a plain folder: message dropped" ;;
+  esac
+}
+
+# Alerts: a loud message once, then again every ALERT_REPEAT_HOURS while it is still true
+# (0 = never again), and one quiet message when it is over. State: $STATE_DIR/<key>, a folder only
+# root can write to (/run: it starts empty after a reboot, so a start that still fails is told again).
+raise() {   # raise <key> <text>
+  local f="$STATE_DIR/$1" last=0
+  if [[ -f "$f" ]]; then
+    last=$(<"$f"); [[ "$last" =~ ^[0-9]+$ ]] || last=0
+    (( ALERT_REPEAT_HOURS > 0 && $(now) - last >= ALERT_REPEAT_HOURS * 3600 )) || return 0
+  fi
+  [[ -d "$STATE_DIR" ]] || mkdir -m 700 -- "$STATE_DIR" 2>/dev/null || true
+  now > "$f" 2>/dev/null || true
+  notify 1 "$2"
+}
+
+resolve() {   # resolve <key> <text>
+  local f="$STATE_DIR/$1"
+  [[ -f "$f" ]] || return 0
+  rm -f -- "$f"
+  notify 0 "$2"
+}
+
+# ---------------------------------------------------------------------------
+# Images and copies
+# ---------------------------------------------------------------------------
+# localhost/web:1.2 -> $KEEP_DIR/localhost_web_1.2 (+ .tar.zst with the copy, + .id with the image ID)
+copy_base() { local s="${1//\//_}"; printf '%s/%s' "$KEEP_DIR" "${s//:/_}"; }
+
+# localhost/web -> localhost/web:latest: the name podman save writes into the archive
+full_name() {
+  if [[ "${1##*/}" == *:* ]]; then printf '%s' "$1"; else printf '%s:latest' "$1"; fi
+}
+
+# rootful Quadlet units; users/ holds units of rootless users, they are not ours
+unit_files() {
+  find "$QUADLET_DIR" -path "$QUADLET_DIR/users" -prune -o \( -type f -o -type l \) -name '*.container' -print 2>/dev/null
+}
+
+image_of() {   # image_of <file.container>: the value of Image=
+  local img
+  img=$(sed -nE 's/^[[:space:]]*Image[[:space:]]*=[[:space:]]*([^[:space:]]+).*/\1/p' "$1" 2>/dev/null | tail -n1)
+  if [[ "$img" =~ ^\"(.*)\"$ || "$img" =~ ^\'(.*)\'$ ]]; then img="${BASH_REMATCH[1]}"; fi
+  printf '%s' "$img"
+}
+
+# keep_this <image>: a local image we look after. Not foo.image / foo.build of Quadlet, and not
+# name@sha256:... (an image pinned by digest has no tag to load it back under).
+keep_this() {
+  [[ -n "$1" && "$1" != *.image && "$1" != *.build && "$1" != *@* && "$1" =~ $KEEP_REGEX ]]
+}
+
+wanted_images() {
+  local f img
+  while IFS= read -r f; do
+    img=$(image_of "$f")
+    if keep_this "$img"; then printf '%s\n' "$img"; fi
+  done < <(unit_files) | sort -u
+}
+
+unit_file() {   # unit_file <unit name without .service>: its .container file
+  local u="$1" f
+  [[ "$u" =~ ^[A-Za-z0-9@_.:-]+$ ]] || return 1
+  f=$(find "$QUADLET_DIR" -path "$QUADLET_DIR/users" -prune -o \( -type f -o -type l \) -name "$u.container" -print -quit 2>/dev/null)
+  if [[ -z "$f" && "$u" == *@* ]]; then   # a template: worker@3 -> worker@.container
+    f=$(find "$QUADLET_DIR" -path "$QUADLET_DIR/users" -prune -o \( -type f -o -type l \) -name "${u%%@*}@.container" -print -quit 2>/dev/null)
+  fi
+  [[ -n "$f" ]] && printf '%s' "$f"
+}
+
+lock() {   # lock <seconds to wait>
+  { exec 9>"$LOCK_FILE"; } 2>/dev/null || { log "can't open the lock file $LOCK_FILE"; return 1; }
+  flock -w "$1" 9
+}
+
+# archive_name <docker-archive.tar>: the one tag of the one image in it, or nothing. Only the exact
+# form that podman save writes is taken, so podman load can't find anything in the archive that this
+# check did not see (another image, a second name, a key spelled in another way).
+archive_name() {
+  local list m q='"[^"\\]*"' layer='"[0-9a-f]{64}(/layer)?\.tar"' re LC_ALL=C
+  list=$(tar -tf "$1" 2>/dev/null) || return 1
+  [[ "$(grep -cxE '(\./)?manifest\.json' <<<"$list")" == 1 ]] || return 1
+  m=$(tar -xOf "$1" "$(grep -xE '(\./)?manifest\.json' <<<"$list")" 2>/dev/null | tr -d ' \t\r\n') || return 1
+  [[ -n "$m" && "$m" != *[![:print:]]* ]] || return 1    # ASCII only: no other spelling of a key
+  re="^\[\{\"Config\":\"[0-9a-f]{64}\.json\",\"RepoTags\":\[($q)\],\"Layers\":\[($layer(,$layer)*)?\]\}\]$"
+  [[ "$m" =~ $re ]] || return 1
+  m="${BASH_REMATCH[1]}"
+  printf '%s' "${m:1:${#m}-2}"
+}
+
+# load_copy <copy.tar.zst> <image>: the copies folder can be written by the container too, so a copy
+# is not loaded as it is: it is unpacked into a folder only root can open, and loaded only if it
+# holds exactly the image the unit asks for.
+load_copy() {
+  local copy="$1" want got tmp rc=1
+  want=$(full_name "$2")
+  [[ -f "$copy" && ! -L "$copy" ]] || return 1
+  tmp=$(mktemp -d "${TMPDIR:-/var/tmp}/image-keeper.XXXXXX") || return 1
+  if zstd -dcq -- "$copy" > "$tmp/image.tar" 2>/dev/null; then
+    got=$(archive_name "$tmp/image.tar") || got=
+    if [[ "$got" == "$want" ]]; then
+      podman load -q -i "$tmp/image.tar" >/dev/null 2>&1 && rc=0
+    else
+      log "ERROR the copy $copy is not an archive of exactly $want${got:+ (it holds $got)}: not loaded"
+    fi
+  fi
+  rm -rf -- "$tmp"
+  return $rc
+}
+
+cmd_ensure() {
+  local unit="$1" file img b when
+  file=$(unit_file "$unit") || return 0
+  img=$(image_of "$file")
+  keep_this "$img" || return 0
+  if podman image exists "$img"; then
+    resolve "start-$unit" "$(t "✅ $unit: image $img is there again." "✅ $unit: образ $img снова на месте.")"
+    return 0
+  fi
+  # Units with the same image wait for each other here. A load counts towards TimeoutStartSec of the
+  # unit (90 s by default), so the wait is shorter than that; see LOCK_WAIT.
+  lock "$LOCK_WAIT" || true
+  podman image exists "$img" && return 0          # another unit with the same image loaded it meanwhile
+  b=$(copy_base "$img")
+  if [[ -f "$b.tar.zst" ]]; then
+    when=$(date -r "$b.tar.zst" '+%F %H:%M')
+    if load_copy "$b.tar.zst" "$img" && podman image exists "$img"; then
+      log "$unit: image $img was missing, loaded from the copy of $when"
+      rm -f -- "$STATE_DIR/start-$unit"
+      notify 1 "$(t "♻️ $unit: image $img was missing (podman prune?). Loaded from the copy of $when, the container is starting." \
+                    "♻️ $unit: образ $img пропал (podman prune?). Загружен из копии от $when, контейнер запускается.")"
+      return 0
+    fi
+    log "ERROR $unit: the copy $b.tar.zst did not load"
+    raise "start-$unit" "$(t "❌ $unit: image $img is missing and its copy did not load. The container will not start: rebuild the image." \
+                             "❌ $unit: образа $img нет, а копия не загрузилась. Контейнер не запустится: пересоберите образ.")"
+  else
+    log "ERROR $unit: no image $img and no copy of it"
+    raise "start-$unit" "$(t "❌ $unit: image $img is missing and there is no copy. The container will not start: rebuild the image." \
+                             "❌ $unit: образа $img нет, и копии нет. Контейнер не запустится: пересоберите образ.")"
+  fi
+  return 1
+}
+
+cmd_status() {
+  local img b id cid note have bad=0 n=0 waiting
+  printf '%-48s %-10s %s\n' IMAGE IN-STORAGE COPY
+  while IFS= read -r img; do
+    [[ -n "$img" ]] || continue
+    n=$((n + 1)); b=$(copy_base "$img")
+    id=$(podman image inspect --format '{{.Id}}' "$img" 2>/dev/null) || id=
+    if [[ -n "$id" ]]; then have=yes; else have=NO; fi
+    if [[ -f "$b.tar.zst" ]]; then
+      note="$(date -r "$b.tar.zst" '+%F %H:%M'), $(du -h "$b.tar.zst" | cut -f1)"
+      cid=
+      [[ -f "$b.id" && ! -L "$b.id" ]] && cid=$(timeout 2 head -c 200 -- "$b.id" 2>/dev/null | tr -d '\n')
+      if [[ -n "$id" && "$cid" != "$id" ]]; then note+=" - older than the image, not saved yet"; bad=1; fi
+      [[ -z "$id" ]] && note+=" - will be loaded when the unit starts"
+    else
+      note="none"; bad=1
+      [[ -z "$id" ]] && note+=" - THE CONTAINER WILL NOT START"
+    fi
+    printf '%-48s %-10s %s\n' "$img" "$have" "$note"
+  done < <(wanted_images)
+  (( n )) || echo "no Quadlet units with images matching KEEP_REGEX ($KEEP_REGEX) in $QUADLET_DIR"
+  waiting=$(find "$KEEP_DIR/.outbox" -maxdepth 1 -name '*.msg' 2>/dev/null | wc -l)
+  (( waiting )) && echo "Telegram: $waiting message(s) wait to be sent"
+  if tg_ready; then echo "Telegram: on (${SETTINGS_FILES})"; else echo "Telegram: off"; fi
+  return $bad
+}
+
+cmd_test() {
+  tg_ready || { echo "Telegram is not set up: put TG_BOT_TOKEN and TG_CHAT_ID into $ENV_FILE" >&2; return 1; }
+  if tg_post 1 "$(html "$(t "✅ image-keeper works, its messages will come here." "✅ image-keeper работает, его сообщения будут приходить сюда.")")"$'\n'"$(footer)"; then
+    echo "sent"; return 0
+  fi
+  echo "Telegram did not take the message: check the token, the chat ID and the network" >&2
+  return 1
+}
+
+usage() {
+  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+  exit "$1"
+}
+
+case "${1:-}" in
+  ensure)  [[ -n "${2:-}" ]] || usage 2; cmd_ensure "$2" ;;
+  status)  cmd_status ;;
+  test)    cmd_test ;;
+  version|--version) echo "image-keeper $VERSION" ;;
+  help|-h|--help) usage 0 ;;
+  *)       usage 2 ;;
+esac

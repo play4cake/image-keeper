@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: command -v zstd || (sudo apt-get update -qq && sudo apt-get install -y zstd)
+      - name: ShellCheck
+        run: shellcheck host/image-keeper install.sh tests/*.sh tools/*.sh
+      - name: The service against a fake Podman API and a fake Bot API
+        run: python3 -W error::ResourceWarning -m unittest discover -s tests -v
+      - name: The host hook against a fake podman
+        run: bash tests/hook.sh
+      - name: Secrets audit
+        run: bash tools/audit.sh
+
+  container:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: command -v zstd || (sudo apt-get update -qq && sudo apt-get install -y zstd)
+      - name: Build the image (the tests run inside the build)
+        run: podman build -t localhost/image-keeper:ci .
+      - name: The service starts, answers /metrics and is unhealthy without a Podman API
+        run: |
+          podman run -d --name ik -e PODMAN_API=http://127.0.0.1:1 -e KEEP_DIR=/data -e QUADLET_DIR=/quadlet \
+            --tmpfs /data --tmpfs /quadlet --read-only --tmpfs /tmp --cap-drop=all localhost/image-keeper:ci
+          sleep 5
+          metrics=$(podman exec ik python -c 'import urllib.request as u; print(u.urlopen("http://127.0.0.1:9890/metrics").read().decode())')
+          grep -q '^image_keeper_up 0' <<<"$metrics"
+          if podman exec ik python -m image_keeper healthcheck; then echo "healthy without a Podman API" >&2; exit 1; fi
+          podman rm -f ik
+      - name: Real Podman - the proxy gives images only, the service saves a copy, the hook loads it back
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP/ik"; mkdir -p "$t/units" "$t/keep" "$t/state"
+          podman system service --time=0 "unix://$t/podman.sock" &
+          for _ in $(seq 30); do [ -S "$t/podman.sock" ] && break; sleep 1; done
+          podman run -d --name ikp --network none --cap-drop all --security-opt no-new-privileges --read-only \
+            -v "$t/podman.sock:/podman.sock" -v ikp:/proxy -e PODMAN_SOCKET=/podman.sock -e PROXY_SOCKET=/proxy/podman.sock \
+            localhost/image-keeper:ci proxy
+          for _ in $(seq 30); do podman exec ikp python -m image_keeper proxy-check && break; sleep 1; done
+          ask() {
+            podman exec ikp python -c 'import socket, sys
+          s = socket.socket(socket.AF_UNIX); s.settimeout(20); s.connect("/proxy/podman.sock")
+          s.sendall(sys.argv[1].encode() + b"\r\nHost: x\r\n\r\n"); print(s.recv(64).split()[1].decode())' "$1"
+          }
+          for r in "GET /containers/json HTTP/1.1" "GET /events HTTP/1.1" "POST /images/json HTTP/1.1" "GET /info HTTP/1.1"; do
+            test "$(ask "$r")" = 403
+          done
+          test "$(ask "GET /images/json HTTP/1.1")" = 200
+          printf '[Container]\nImage=localhost/image-keeper:ci\n' > "$t/units/ik.container"
+          podman run --rm --network none --cap-drop all --read-only --tmpfs /tmp -v "$t/units:/quadlet:ro" \
+            -v "$t/keep:/data" -v ikp:/proxy:ro -e KEEP_DIR=/data -e QUADLET_DIR=/quadlet -e MIN_FREE_MB=0 \
+            localhost/image-keeper:ci once
+          test -f "$t/keep/localhost_image-keeper_ci.tar.zst"
+          printf 'KEEP_DIR=%s\nQUADLET_DIR=%s\nSTATE_DIR=%s\nLOCK_FILE=%s\n' "$t/keep" "$t/units" "$t/state" "$t/lock" > "$t/settings"
+          chmod 600 "$t/settings"
+          podman untag localhost/image-keeper:ci
+          if podman image exists localhost/image-keeper:ci; then echo "the image is still there" >&2; exit 1; fi
+          IMAGE_KEEPER_ENV="$t/settings" bash host/image-keeper ensure ik
+          podman image exists localhost/image-keeper:ci
+          podman rm -f ikp
