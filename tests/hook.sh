@@ -168,6 +168,10 @@ rmi localhost/web:1; quiet; $IK ensure web
 [[ ! -e "$tmp/ran" && ! -e "$tmp/ran2" ]] || fail "a command in the settings was run"
 # shellcheck disable=SC2016  # the text itself, not run: that is what is checked
 has 'my host $(touch'
+# --- HTML in the texts is escaped (bash 5.2+ would turn "<" into "<lt;" without shopt -u patsub_replacement)
+settings "HOST_LABEL=a<b>&c"; rmi localhost/web:1; quiet; $IK ensure web
+has 'a&lt;b&gt;&amp;c · image-keeper'; hasnt '<lt;'
+echo "ok: html escaping"
 settings; quiet
 TG_API_URL=http://127.0.0.1:9 KEEP_DIR=/nonexistent $IK test >/dev/null || fail "the environment changed the settings"
 has "✅ image-keeper works"

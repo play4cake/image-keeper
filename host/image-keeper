@@ -13,8 +13,11 @@
 # on top of it - the same two files the container reads. IMAGE_KEEPER_ENV=<file>: only that file.
 # Logs: journalctl -t image-keeper
 set -uo pipefail
+# bash 5.2+: otherwise "&" in ${x//a/b} means "the matched text" and html() turns "<" into "<lt;"
+# (Telegram then refuses the whole message). The same line as in container-notify.
+shopt -u patsub_replacement 2>/dev/null || true
 
-VERSION=1.0.0
+VERSION=1.0.1
 SHARED_ENV=/etc/container-notify.env
 ENV_FILE="${IMAGE_KEEPER_ENV:-/etc/image-keeper.env}"
 

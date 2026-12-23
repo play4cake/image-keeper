@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1 — 2026-12-24
+
+- The host hook: in bash 5.2 and later `${x//</&lt;}` puts the matched text in place of `&`, so `<` became
+  `<lt;` and Telegram refused the whole message (an image tag like `<none>` in a text was enough). The hook
+  now turns that off (`shopt -u patsub_replacement`), as container-notify does; a test checks the escaping.
+  Only `host/image-keeper` changed: to update, copy it to `/usr/local/sbin/image-keeper` or run `install.sh`
+  again.
+
 ## 1.0.0 — 2026-12-19
 
 First public version. It grew from a host script that did the same with a systemd timer, without alerts.
