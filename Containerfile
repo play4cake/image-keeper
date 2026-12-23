@@ -1,5 +1,5 @@
 # image-keeper: copies of the local images that Podman Quadlet units use.
-#   podman build -t localhost/image-keeper:1.0.0 .
+#   podman build -t localhost/image-keeper:1.0.1 .
 # The tests run during the build: if they fail, there is no image.
 FROM docker.io/library/python:3.13-alpine
 
