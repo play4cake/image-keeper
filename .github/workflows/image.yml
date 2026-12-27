@@ -84,7 +84,8 @@ jobs:
           file=Containerfile
           [ -f "$file" ] || file=Dockerfile
           image="ghcr.io/${GITHUB_REPOSITORY,,}:${TAG#v}"
-          podman build --pull=always -f "$file" -t "$image" \
+          # --format docker: the OCI format has no HEALTHCHECK, and Docker would run the container without it.
+          podman build --format docker --pull=always -f "$file" -t "$image" \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.title=${GITHUB_REPOSITORY#*/}" \
             --label "org.opencontainers.image.version=${TAG#v}" \
