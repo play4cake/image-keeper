@@ -56,6 +56,9 @@ class Config:
     lang: str
     log_file_kb: int
     log_files: int
+    tv_url: str = ""
+    tv_token: str = ""
+    tv_fallback: int = 600
 
 
 def load(env=None):
@@ -68,6 +71,7 @@ def load(env=None):
         regex = re.compile(DEFAULT_REGEX)
     lang = _clean(env.get("UI_LANG", "")).lower() or "en"
     bot = _clean(env.get("TG_BOT_TOKEN", ""))
+    key = _clean(env.get("TV_TOKEN", ""))
     return Config(
         keep_dir=_clean(env.get("KEEP_DIR", "")) or "/data",
         quadlet_dir=_clean(env.get("QUADLET_DIR", "")) or "/quadlet",
@@ -90,4 +94,8 @@ def load(env=None):
         lang="ru" if lang == "ru" else "en",
         log_file_kb=_int(env, "LOG_FILE_KB", 1024, 0, 10**6),
         log_files=_int(env, "LOG_FILES", 3, 1, 20),
+        # 1.1.0: optional alert gateway (telegram-visord). The names are the ones of /etc/telegram-visord.env.
+        tv_url=_clean(env.get("TV_URL", "")).rstrip("/"),
+        tv_token=key,
+        tv_fallback=_int(env, "TV_FALLBACK_AFTER", 600, 0, 7 * 86400),
     )

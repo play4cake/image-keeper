@@ -85,7 +85,7 @@ def run(cfg):
     serve(cfg.port, keeper, __version__)
     log.info("image-keeper %s: copies in %s, units in %s, API %s, a pass every %s s, Telegram %s",
              __version__, cfg.keep_dir, cfg.quadlet_dir, cfg.api_url, cfg.poll_seconds,
-             "on" if notifier.ready() else "off")
+             ("via the gateway " + cfg.tv_url if notifier.visor_ready() else "on") if notifier.ready() else "off")
     while not stop.is_set():
         try:
             keeper.run_once()
@@ -140,7 +140,7 @@ def proxy_check(cfg):
 def send_test(cfg):
     n = Notifier(cfg)
     if not n.ready():
-        print("Telegram is not set up: TG_BOT_TOKEN and TG_CHAT_ID are empty", file=sys.stderr)
+        print("Telegram is not set up: TG_BOT_TOKEN and TG_CHAT_ID (or TV_URL and TV_TOKEN) are empty", file=sys.stderr)
         return 1
     text = n.t("✅ image-keeper works, its messages will come here.",
                "✅ image-keeper работает, его сообщения будут приходить сюда.")

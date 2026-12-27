@@ -152,6 +152,7 @@ sudo image-keeper test
 |---|---|---|
 | `TG_BOT_TOKEN`, `TG_CHAT_ID` | — | Telegram bot and chat; without them no messages |
 | `TG_THREAD_ID`, `TG_API_URL` | — | a topic in a group; your own Bot API server |
+| `TV_URL`, `TV_TOKEN`, `TV_FALLBACK_AFTER` | —, —, `600` | optional alert gateway (telegram-visord): the service posts to `${TV_URL}/v1/send`, the hook uses `tv-send` with `/etc/telegram-visord.env`; Telegram straight only when the gateway refuses the key or is down longer than `TV_FALLBACK_AFTER` s |
 | `HOST_LABEL` | host name | the signature under every message |
 | `UI_LANG` | `en` | `en` or `ru` |
 | `KEEP_REGEX` | `^localhost/` | which `Image=` values to keep; a simple ERE: the hook (bash) and the service (Python) both read it |
@@ -353,6 +354,7 @@ sudo image-keeper test
 |---|---|---|
 | `TG_BOT_TOKEN`, `TG_CHAT_ID` | — | бот и чат Telegram; без них сообщений нет |
 | `TG_THREAD_ID`, `TG_API_URL` | — | тема в группе; свой сервер Bot API |
+| `TV_URL`, `TV_TOKEN`, `TV_FALLBACK_AFTER` | —, —, `600` | необязательный шлюз алертов (telegram-visord): сервис шлёт в `${TV_URL}/v1/send`, хук — через `tv-send` с `/etc/telegram-visord.env`; напрямую в Telegram — только если шлюз не принял ключ или недоступен дольше `TV_FALLBACK_AFTER` с |
 | `HOST_LABEL` | имя хоста | подпись под каждым сообщением |
 | `UI_LANG` | `en` | `en` или `ru` |
 | `KEEP_REGEX` | `^localhost/` | какие `Image=` хранить; простое ERE: его читают и хук (bash), и сервис (Python) |

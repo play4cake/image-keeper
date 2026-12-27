@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0 — 2026-12-28
+
+- Optional alert gateway (telegram-visord): with `TV_URL` and `TV_TOKEN` set, the service posts its messages to
+  `${TV_URL}/v1/send` (level `crit` for warnings, `info` quiet for the rest) without its own footer — the gateway
+  signs them «image-keeper · host» and picks the bot. A refused key (401/403) → straight to Telegram; a gateway
+  that can't be reached → the outbox, and once a message has waited `TV_FALLBACK_AFTER` s (600) → straight to
+  Telegram, marked «⚠️ past the gateway». A message the gateway refuses (400/413) is dropped.
+- The host hook sends through `tv-send` when `/usr/local/sbin/tv-send` and `/etc/telegram-visord.env` are there
+  (tv-send keeps its own queue); `image-keeper test` and `status` say so. Without them nothing changes.
+- Tests: 6 for the service (a fake gateway), one block in `tests/hook.sh` (a fake tv-send).
+
 ## 1.0.1 — 2026-12-24
 
 - The host hook: in bash 5.2 and later `${x//</&lt;}` puts the matched text in place of `&`, so `<` became

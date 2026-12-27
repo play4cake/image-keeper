@@ -11,6 +11,8 @@ cp tests/fake-podman.sh "$tmp/bin/podman"
 printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/logger"           # keep the test runs out of the system log
 chmod +x "$tmp"/bin/*
 export PATH="$tmp/bin:$PATH" FAKE_STORE="$tmp/store" IMAGE_KEEPER_ENV="$tmp/settings" TMPDIR="$tmp"
+# never the real alert gateway client of the machine the tests run on
+export IMAGE_KEEPER_TV_SEND="$tmp/none" IMAGE_KEEPER_TV_CONF="$tmp/none"
 unset JOURNAL_STREAM
 IK=host/image-keeper
 for _ in $(seq 50); do curl -s -o /dev/null "http://127.0.0.1:$port/" -X POST -d text= && break; sleep 0.1; done
@@ -193,5 +195,23 @@ if $IK status >/dev/null; then fail "status: an old copy, exit must be 1"; fi
 quiet; $IK test >/dev/null; has "✅ image-keeper works"
 grep -q '^image-keeper [0-9]' <<<"$($IK version)" || fail "version"
 echo "ok: status, test, version"
+
+# --- 1.1.0: the alert gateway (a fake tv-send): used when it is there, Telegram only when it fails
+# shellcheck disable=SC2016  # the script text itself: "$*" and ${FAKE_TV_RC} are for the fake tv-send
+printf '#!/bin/sh\nprintf "%%s|" "$*" >> "%s/tv.log"; cat >> "%s/tv.log"; echo >> "%s/tv.log"; exit "${FAKE_TV_RC:-0}"\n' \
+  "$tmp" "$tmp" "$tmp" > "$tmp/bin/tv-send"
+chmod +x "$tmp/bin/tv-send"; echo "TV_URL=x" > "$tmp/tv.env"
+export IMAGE_KEEPER_TV_SEND="$tmp/bin/tv-send" IMAGE_KEEPER_TV_CONF="$tmp/tv.env"
+settings; rmi localhost/web:1; quiet; : > "$tmp/tv.log"; $IK ensure web
+grep -qF -- "-s image-keeper -l crit|♻️ web" "$tmp/tv.log" || { cat "$tmp/tv.log"; fail "no message through the gateway"; }
+! grep -qF "· image-keeper</i>" "$tmp/tv.log" || fail "our footer went to the gateway (it signs itself)"
+[[ ! -s "$tmp/tg.log" ]] || fail "sent twice: through the gateway and straight"
+rmi localhost/web:1; quiet; FAKE_TV_RC=2 $IK ensure web; has "♻️ web"                 # the gateway refused: straight
+paths > "$tmp/settings"; rmi localhost/web:1; quiet; : > "$tmp/tv.log"; $IK ensure web    # only the gateway, no bot
+grep -qF "♻️ web" "$tmp/tv.log" || fail "gateway without a bot: no message"
+[[ "$($IK test)" == "sent through the alert gateway" ]] || fail "test through the gateway"
+grep -qF "image-keeper 1" "$tmp/tv.log" || fail "the test message has no version"
+settings; export IMAGE_KEEPER_TV_SEND="$tmp/none"
+echo "ok: alert gateway"
 
 echo "hook: all tests passed"
