@@ -1,0 +1,195 @@
+name: Image
+
+# Builds the container image of a release and publishes it to the GitHub Container Registry:
+#   ghcr.io/<owner>/<repo>:<version>, and :latest when this release is the latest one.
+# Runs only for a published release, or by hand for a release that already exists.
+# Pull requests and pushes never publish anything. The built-in GITHUB_TOKEN is used; no personal token.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build, for example v1.2.3
+        required: true
+      overwrite:
+        description: Replace the image if this version is already published
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One run at a time per repository, so two releases cannot race for :latest.
+concurrency:
+  group: image-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      OVERWRITE: ${{ inputs.overwrite || false }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check the tag and the release
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::not a release tag: $TAG" >&2
+            exit 1
+          fi
+          if ! info=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '"\(.isDraft) \(.isPrerelease)"'); then
+            echo "::error::no release for $TAG" >&2
+            exit 1
+          fi
+          read -r draft pre <<<"$info"
+          if [ "$draft" != false ]; then
+            echo "::error::$TAG is a draft or has no release" >&2
+            exit 1
+          fi
+          # :latest moves only when this tag is the latest release (no drafts, no prereleases, no older tags).
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [ "$latest" = "$TAG" ] && [ "$pre" = false ]; then
+            echo "LATEST=true" >> "$GITHUB_ENV"
+          else
+            echo "LATEST=false" >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The tag points to a commit on main
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$TAG is not on main" >&2
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = release ] && [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG was moved after the release was published" >&2
+            exit 1
+          fi
+
+      - name: Build (the tests run inside the build)
+        run: |
+          set -euo pipefail
+          file=Containerfile
+          [ -f "$file" ] || file=Dockerfile
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${TAG#v}"
+          podman build --pull=always -f "$file" -t "$image" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.title=${GITHUB_REPOSITORY#*/}" \
+            --label "org.opencontainers.image.version=${TAG#v}" \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+            --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --label "org.opencontainers.image.licenses=MIT" \
+            .
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          echo "FILE=$file" >> "$GITHUB_ENV"
+
+      # The layers this repository adds and the image config are checked; the layers shared with the
+      # base image (the FROM line) are skipped. The verdict comes from the output, not from exit codes.
+      - name: No secrets in the image
+        run: |
+          set -euo pipefail
+          base=$(tr -d '\r' < "$FILE" | awk 'toupper($1) == "FROM" { for (i = 2; i <= NF; i++) if ($i !~ /^--/) { print $i; break } }' | tail -n 1)
+          ids() { podman inspect "$1" --format '{{range .RootFS.Layers}}{{println .}}{{end}}' | sed '/^$/d'; }
+          mapfile -t own_ids < <(ids "$IMAGE")
+          base_ids=()
+          if [ "$base" != scratch ]; then
+            if ! podman image exists "$base"; then
+              echo "::error::base image '$base' from $FILE is not in local storage" >&2
+              exit 1
+            fi
+            mapfile -t base_ids < <(ids "$base")
+          fi
+          skip=0
+          while [ "$skip" -lt "${#base_ids[@]}" ] && [ "${own_ids[$skip]:-}" = "${base_ids[$skip]}" ]; do
+            skip=$((skip + 1))
+          done
+          if [ "$skip" -ne "${#base_ids[@]}" ]; then
+            echo "::error::the image does not start with the layers of $base" >&2
+            exit 1
+          fi
+          work="$RUNNER_TEMP/layers"
+          mkdir -p "$work/x"
+          podman save --format docker-archive -o "$work/image.tar" "$IMAGE"
+          tar -xf "$work/image.tar" -C "$work/x"
+          mapfile -t layers < <(jq -r '.[0].Layers[]' "$work/x/manifest.json")
+          config="$work/x/$(jq -r '.[0].Config' "$work/x/manifest.json")"
+          if [ "${#layers[@]}" -ne "${#own_ids[@]}" ]; then
+            echo "::error::layer count differs between the archive and the image" >&2
+            exit 1
+          fi
+          names='(^|/)([^/]*\.env(\.[^/]*)?|id_(rsa|ed25519|ecdsa)[^/]*|\.netrc|\.pypirc|\.npmrc|\.pgpass|auth\.json|credentials\.json|\.git-credentials|[^/]*\.(key|pem|p12|pfx|eml|db|sqlite3?))$|(^|/)(\.git|\.ssh|\.docker)/'
+          secrets=(-e '[0-9]{8,10}:AA[A-Za-z0-9_-]{30,}' -e 'github_pat_[A-Za-z0-9_]{20,}' -e 'gh[pousr]_[A-Za-z0-9]{30,}'
+                   -e 'glpat-[A-Za-z0-9_-]{20,}' -e 'glsa_[A-Za-z0-9_]{20,}' -e 'AKIA[0-9A-Z]{16}'
+                   -e '-----BEGIN [A-Z ]*PRIVATE KEY-----')
+          bad=0
+          hits=$(grep -alE "${secrets[@]}" "$config" || true)
+          if [ -n "$hits" ]; then
+            echo "::error::something that looks like a secret in the image config (ENV, labels, history)" >&2
+            bad=1
+          fi
+          for ((i = skip; i < ${#layers[@]}; i++)); do
+            l="$work/x/${layers[$i]}"
+            tar -tf "$l" > "$work/list$i"
+            hits=$(grep -E "$names" "$work/list$i" | grep -vE '(^|/)[^/]*\.env\.example$' || true)
+            if [ -n "$hits" ]; then
+              echo "$hits"
+              echo "::error::forbidden files in layer $i" >&2
+              bad=1
+            fi
+            mkdir -p "$work/l$i"
+            tar -xf "$l" -C "$work/l$i" --no-same-owner --no-same-permissions --exclude='dev/*'
+            chmod -R u+rwX "$work/l$i"
+            hits=$(grep -rsalE "${secrets[@]}" "$work/l$i" || true)
+            if [ -n "$hits" ]; then
+              echo "$hits"
+              echo "::error::something that looks like a secret in layer $i" >&2
+              bad=1
+            fi
+          done
+          echo "layers: ${#layers[@]}, base: $skip, checked: $(( ${#layers[@]} - skip ))"
+          if [ "$skip" -ge "${#layers[@]}" ]; then
+            echo "::error::no layers of our own" >&2
+            exit 1
+          fi
+          exit "$bad"
+
+      - name: Publish
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # Asks the registry, not the local storage (the image was just built here). skopeo reads the login above.
+          if out=$(skopeo inspect --raw "docker://$IMAGE" 2>&1); then
+            if [ "$OVERWRITE" != true ]; then
+              echo "::error::$IMAGE is already published; run by hand with overwrite to replace it" >&2
+              exit 1
+            fi
+          elif ! grep -qiE 'manifest unknown|name unknown|not found|denied' <<<"$out"; then
+            echo "$out" >&2
+            echo "::error::cannot tell whether $IMAGE is already published" >&2
+            exit 1
+          fi
+          podman push --digestfile "$RUNNER_TEMP/digest" "$IMAGE"
+          if [ "$LATEST" = true ]; then
+            podman tag "$IMAGE" "${IMAGE%:*}:latest"
+            podman push "${IMAGE%:*}:latest"
+          fi
+          podman logout ghcr.io
+          {
+            echo "### Published"
+            echo
+            echo "\`$IMAGE\` (latest: $LATEST)"
+            echo
+            echo "digest: \`$(cat "$RUNNER_TEMP/digest")\`"
+          } >> "$GITHUB_STEP_SUMMARY"
