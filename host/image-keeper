@@ -17,7 +17,7 @@ set -uo pipefail
 # (Telegram then refuses the whole message). The same line as in container-notify.
 shopt -u patsub_replacement 2>/dev/null || true
 
-VERSION=1.0.1
+VERSION=1.1.0
 SHARED_ENV=/etc/container-notify.env
 ENV_FILE="${IMAGE_KEEPER_ENV:-/etc/image-keeper.env}"
 
@@ -95,7 +95,25 @@ html() { local s="${1//&/&amp;}"; s="${s//</&lt;}"; printf '%s' "${s//>/&gt;}"; 
 # ---------------------------------------------------------------------------
 # Telegram: optional. Without TG_BOT_TOKEN and TG_CHAT_ID nothing is sent.
 # ---------------------------------------------------------------------------
-tg_ready() { [[ -n "${TG_BOT_TOKEN:-}" && -n "${TG_CHAT_ID:-}" ]]; }
+tg_ready() { [[ -n "${TG_BOT_TOKEN:-}" && -n "${TG_CHAT_ID:-}" ]] || visor_ready; }
+
+# 1.1.0: the alert gateway telegram-visord, when this host has its client (tv-send and its settings).
+# tv-send signs the message «image-keeper · host», keeps it in its own queue when the gateway is down
+# and sends it straight after TV_FALLBACK_AFTER. Paths can be changed only for the tests.
+TV_SEND="${IMAGE_KEEPER_TV_SEND:-/usr/local/sbin/tv-send}"
+TV_CONF="${IMAGE_KEEPER_TV_CONF:-/etc/telegram-visord.env}"
+visor_ready() { [[ -x "$TV_SEND" && -s "$TV_CONF" ]]; }
+
+# visor_post <loud 0|1> <html without our footer>: 0 = sent or queued by tv-send
+visor_post() {
+  local level=info rc
+  [[ "$1" == 1 ]] && level=crit
+  printf '%s' "$2" | TV_CONF="$TV_CONF" "$TV_SEND" -s image-keeper -l "$level" >/dev/null 2>&1
+  rc=$?
+  (( rc == 0 )) && return 0
+  log "the alert gateway did not take the message (tv-send exit ${rc}): straight to Telegram"
+  return 1
+}
 
 # tg_post <loud 0|1> <html>: one try, at most 10 s (at boot the network may not be up yet).
 # The token goes to curl through stdin, so it is not in the process list.
@@ -118,6 +136,10 @@ footer() { printf '<i>%s</i>' "$(html "🖥 ${HOST_LABEL} · image-keeper")"; }
 notify() {
   tg_ready || return 0
   local text
+  if visor_ready; then
+    visor_post "$1" "$(html "$2")" && return 0
+    [[ -n "${TG_BOT_TOKEN:-}" && -n "${TG_CHAT_ID:-}" ]] || return 0
+  fi
   text="$(html "$2")"$'\n'"$(footer)"
   tg_post "$1" "$text" && return 0
   queue "$1" "$text"$'\n'"<i>⏳ $(t "sent late, it happened at" "отправлено позже, событие в") $(date '+%F %H:%M')</i>"
@@ -310,12 +332,19 @@ cmd_status() {
   (( n )) || echo "no Quadlet units with images matching KEEP_REGEX ($KEEP_REGEX) in $QUADLET_DIR"
   waiting=$(find "$KEEP_DIR/.outbox" -maxdepth 1 -name '*.msg' 2>/dev/null | wc -l)
   (( waiting )) && echo "Telegram: $waiting message(s) wait to be sent"
-  if tg_ready; then echo "Telegram: on (${SETTINGS_FILES})"; else echo "Telegram: off"; fi
+  if visor_ready; then echo "Telegram: through the alert gateway (${TV_SEND}, ${TV_CONF})"
+  elif tg_ready; then echo "Telegram: on (${SETTINGS_FILES})"; else echo "Telegram: off"; fi
   return $bad
 }
 
 cmd_test() {
   tg_ready || { echo "Telegram is not set up: put TG_BOT_TOKEN and TG_CHAT_ID into $ENV_FILE" >&2; return 1; }
+  if visor_ready; then
+    if visor_post 1 "$(html "$(t "✅ image-keeper ${VERSION} works, its messages will come here." "✅ image-keeper ${VERSION} работает, его сообщения будут приходить сюда.")")"; then
+      echo "sent through the alert gateway"; return 0
+    fi
+    [[ -n "${TG_BOT_TOKEN:-}" && -n "${TG_CHAT_ID:-}" ]] || { echo "the alert gateway did not take the message" >&2; return 1; }
+  fi
   if tg_post 1 "$(html "$(t "✅ image-keeper works, its messages will come here." "✅ image-keeper работает, его сообщения будут приходить сюда.")")"$'\n'"$(footer)"; then
     echo "sent"; return 0
   fi

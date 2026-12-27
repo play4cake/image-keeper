@@ -1,5 +1,6 @@
 """The container part against a fake Podman API and a fake Bot API. Needs the zstd program."""
 
+import glob
 import http.server
 import json
 import logging
@@ -415,6 +416,98 @@ class TestApiAndTelegram(Base):
         text = self.tg.texts()
         self.assertIn("localhost/lost:1 нужен юниту", text)
         self.assertIn("a &lt;b&gt; &amp; c · image-keeper", text)
+
+
+class FakeVisor:
+    """The alert gateway telegram-visord: POST /v1/send, answers with self.code."""
+    def __init__(self):
+        self.got = []        # (authorization, json)
+        self.code = 200
+        fake = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                fake.got.append((self.headers.get("Authorization"), json.loads(body)))
+                self.send_response(fake.code)
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+            def log_message(self, *args):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class TestVisor(Base):
+    """1.1.0: messages through the alert gateway, Telegram straight only when it fails."""
+    def setUp(self):
+        super().setUp()
+        self.visor = FakeVisor()
+        self.env.update({"TV_URL": self.visor.url + "/", "TV_TOKEN": "k1", "TV_FALLBACK_AFTER": "600"})
+        self.make()
+        self.unit("lost", "localhost/lost:1")
+
+    def tearDown(self):
+        self.visor.close()
+        super().tearDown()
+
+    def test_through_the_gateway_without_our_footer(self):
+        self.keeper.run_once()
+        self.assertEqual(self.tg.messages, [])
+        auth, body = self.visor.got[0]
+        self.assertEqual(auth, "Bearer k1")
+        self.assertEqual((body["service"], body["level"], body["silent"]), ("image-keeper", "crit", False))
+        self.assertIn("localhost/lost:1 is used by a unit", body["text"])
+        self.assertNotIn("· image-keeper</i>", body["text"])
+
+    def test_wrong_key_goes_straight(self):
+        self.visor.code = 401
+        self.keeper.run_once()
+        self.assertIn("localhost/lost:1 is used by a unit", self.tg.texts())
+        self.assertIn("test-host · image-keeper", self.tg.texts())
+        self.assertNotIn("past the gateway", self.tg.texts())
+
+    def test_refused_message_is_dropped(self):
+        self.visor.code = 400
+        self.keeper.run_once()
+        self.assertEqual((self.tg.messages, self.notifier.waiting()), ([], 0))
+
+    def test_gateway_down_outbox_then_straight_after_the_fallback(self):
+        self.visor.code = 503
+        self.keeper.run_once()
+        self.assertEqual((self.tg.messages, self.notifier.waiting()), ([], 1))
+        path = glob.glob(os.path.join(self.keep, ".outbox", "*.msg"))[0]
+        os.utime(path, (self.now - 100, self.now - 100))
+        self.notifier.flush()
+        self.assertEqual(self.notifier.waiting(), 1)            # waits for the gateway a while
+        os.utime(path, (self.now - 700, self.now - 700))
+        self.notifier.flush()
+        self.assertEqual(self.notifier.waiting(), 0)
+        self.assertIn("⚠️ past the gateway: down for 11 min", self.tg.texts())
+
+    def test_gateway_only_without_a_bot(self):
+        self.make(TG_BOT_TOKEN="")
+        self.assertTrue(self.notifier.ready())
+        self.keeper.run_once()
+        self.assertEqual(len(self.visor.got), 1)
+        self.visor.code = 401                                   # no bot to fall back to: dropped, not kept
+        self.notifier.notify(True, "x")
+        self.assertEqual((self.tg.messages, self.notifier.waiting()), ([], 0))
+
+    def test_outbox_of_the_hook_goes_through_the_gateway(self):
+        os.makedirs(os.path.join(self.keep, ".outbox"), exist_ok=True)
+        with open(os.path.join(self.keep, ".outbox", "1-1.msg"), "w", encoding="utf-8") as f:
+            f.write("0\n♻️ web: from the hook\n<i>🖥 test-host · image-keeper</i>")
+        self.notifier.flush()
+        body = self.visor.got[0][1]
+        self.assertEqual((body["text"], body["level"], body["silent"]), ("♻️ web: from the hook", "info", True))
 
 
 class TestHttp(Base):
