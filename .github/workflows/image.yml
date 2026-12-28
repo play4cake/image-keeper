@@ -31,6 +31,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # signed build provenance (actions/attest): a Sigstore certificate for this run, stored by GitHub
+      id-token: write
+      attestations: write
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
       OVERWRITE: ${{ inputs.overwrite || false }}
@@ -167,6 +170,7 @@ jobs:
           exit "$bad"
 
       - name: Publish
+        id: publish
         run: |
           set -euo pipefail
           printf '%s' "$GH_TOKEN" | podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
@@ -187,6 +191,8 @@ jobs:
             podman push "${IMAGE%:*}:latest"
           fi
           podman logout ghcr.io
+          echo "name=${IMAGE%:*}" >> "$GITHUB_OUTPUT"
+          echo "digest=$(cat "$RUNNER_TEMP/digest")" >> "$GITHUB_OUTPUT"
           {
             echo "### Published"
             echo
@@ -194,3 +200,11 @@ jobs:
             echo
             echo "digest: \`$(cat "$RUNNER_TEMP/digest")\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Proof that this repository and this workflow built the image. Check before use:
+      #   gh attestation verify oci://ghcr.io/<owner>/<repo>:<version> -R <owner>/<repo>
+      - name: Build provenance attestation
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.publish.outputs.name }}
+          subject-digest: ${{ steps.publish.outputs.digest }}
