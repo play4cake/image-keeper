@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1 — 2026-12-28
+
+- Published images carry a signed build provenance attestation; the README shows how to check it.
+- Test fix (no change in how the service works).
+
 ## 1.1.0 — 2026-12-28
 
 - Optional alert gateway (telegram-visord): with `TV_URL` and `TV_TOKEN` set, the service posts its messages to

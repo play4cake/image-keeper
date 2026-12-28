@@ -133,7 +133,9 @@ sudo ./install.sh
 
 The installer builds the image (the tests run inside the build), installs the hook and the drop-in, writes four Quadlet files (the service, its proxy, a network and a volume) and starts the two containers. Your other containers are not restarted: Quadlet regenerates their units with the new drop-in at `daemon-reload`, and it takes effect at their next start. The first copies are saved within a minute: `journalctl -u image-keeper -f`.
 
-**Ready image.** Each release is also published to the GitHub Container Registry: `ghcr.io/play4cake/image-keeper:<version>` (and `:latest`), for example `podman pull ghcr.io/play4cake/image-keeper:1.0.1`. No login is needed. The installer still builds its own copy from the source; the ready image is for your own Quadlet files.
+**Ready image.** Each release is also published to the GitHub Container Registry: `ghcr.io/play4cake/image-keeper:<version>` (and `:latest`), for example `podman pull ghcr.io/play4cake/image-keeper:1.1.1`. No login is needed. The installer still builds its own copy from the source; the ready image is for your own Quadlet files.
+
+**Signed image.** Since 1.1.1 every published image carries a signed build provenance attestation (SLSA): it proves that the image was built by this repository's release workflow from the tagged commit. To check it, run `gh attestation verify oci://ghcr.io/play4cake/image-keeper:1.1.1 --repo play4cake/image-keeper` (GitHub CLI; the image digest is checked against the attestation).
 
 Telegram is optional. If you already use [container-notify](https://github.com/play4cake/container-notify), image-keeper takes the bot from `/etc/container-notify.env`. Otherwise:
 
@@ -335,7 +337,9 @@ sudo ./install.sh
 
 Установщик собирает образ (тесты идут внутри сборки), ставит хук и drop-in, пишет четыре файла Quadlet (сервис, его прокси, сеть и том) и запускает два контейнера. Остальные контейнеры не перезапускаются: Quadlet пересоздаёт их юниты с новым drop-in при `daemon-reload`, и он заработает при их следующем старте. Первые копии сохраняются в течение минуты: `journalctl -u image-keeper -f`.
 
-**Готовый образ.** Каждый релиз публикуется и в GitHub Container Registry: `ghcr.io/play4cake/image-keeper:<версия>` (и `:latest`), например `podman pull ghcr.io/play4cake/image-keeper:1.0.1`. Входить в реестр не нужно. Установщик по-прежнему собирает образ сам из исходников; готовый образ — для своих файлов Quadlet.
+**Готовый образ.** Каждый релиз публикуется и в GitHub Container Registry: `ghcr.io/play4cake/image-keeper:<версия>` (и `:latest`), например `podman pull ghcr.io/play4cake/image-keeper:1.1.1`. Входить в реестр не нужно. Установщик по-прежнему собирает образ сам из исходников; готовый образ — для своих файлов Quadlet.
+
+**Подпись образа.** Начиная с 1.1.1 у каждого опубликованного образа есть подписанная аттестация происхождения сборки (SLSA): она подтверждает, что образ собран процессом релиза этого репозитория из коммита с тегом. Проверка: `gh attestation verify oci://ghcr.io/play4cake/image-keeper:1.1.1 --repo play4cake/image-keeper` (GitHub CLI; дайджест образа сверяется с аттестацией).
 
 Telegram — по желанию. Если у вас уже стоит [container-notify](https://github.com/play4cake/container-notify), image-keeper возьмёт бота из `/etc/container-notify.env`. Иначе:
 
