@@ -5,7 +5,6 @@ import http.server
 import json
 import logging
 import os
-import re
 import shutil
 import subprocess
 import tempfile
@@ -53,9 +52,10 @@ class FakePodman:
                     self.end_headers()
                     self.wfile.write(body)
                     return
-                m = re.fullmatch(r"/images/(.+)/get", path)
-                if m:
-                    name = m.group(1)
+                # Plain string checks instead of a regex: no backtracking on long paths (CodeQL py/polynomial-redos).
+                prefix, suffix = "/images/", "/get"
+                if path.startswith(prefix) and path.endswith(suffix) and len(path) > len(prefix) + len(suffix):
+                    name = path[len(prefix):-len(suffix)]
                     fake.exports.append(name)
                     if fake.fail_export or name not in fake.images:
                         self.send_response(fake.fail_export or 404)
