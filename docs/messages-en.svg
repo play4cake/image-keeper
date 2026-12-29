@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="566" viewBox="0 0 760 566">
+  <!-- Example chat, texts as UI_LANG=en of version 1.1.1 writes them (host/image-keeper and keeper.py); host, units, images and numbers are examples -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#120f26"/><stop offset="0.6" stop-color="#1d1740"/><stop offset="1" stop-color="#2a2159"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2157"/><stop offset="1" stop-color="#1a1539"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4aa8ff"/><stop offset="1" stop-color="#9a5be0"/>
+    </linearGradient>
+    <pattern id="dots" width="40" height="40" patternUnits="userSpaceOnUse"><circle cx="20" cy="20" r="1.2" fill="#b9a8ff"/></pattern>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#05030f" flood-opacity="0.5"/>
+    </filter>
+    <marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#9d8fe6"/></marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#5ee38a"/></marker>
+    <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#ffb84d"/></marker>
+    <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#7cc4ff"/></marker>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#ff6f7d"/></marker>
+  </defs>
+  <rect width="760" height="566" rx="16" fill="url(#bg)"/>
+  <rect width="760" height="566" rx="16" fill="url(#dots)" opacity="0.13"/>
+  <path d="M0 16 A16 16 0 0 1 16 0 H744 A16 16 0 0 1 760 16 V64 H0 Z" fill="#1b1640"/>
+  <rect y="64" width="760" height="1" fill="#3a2f72"/>
+  <circle cx="40" cy="32" r="21" fill="url(#edge)"/>
+  <text x="28" y="40" font-family="Noto Color Emoji, sans-serif" font-size="20">🧊</text>
+  <text x="74" y="29" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="16" fill="#ffffff" font-weight="bold" xml:space="preserve">image-keeper</text>
+  <text x="74" y="49" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="13" fill="#a99be0" xml:space="preserve">bot</text>
+  <text x="736" y="39" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="13" fill="#8f82c8" text-anchor="end" xml:space="preserve">example</text>
+  <rect x="72" y="84" width="656" height="126" rx="16" fill="url(#card)" stroke="#3a2f72" filter="url(#sh)"/>
+  <rect x="82" y="98" width="3.5" height="98" rx="1.7" fill="#ff6f7d"/>
+  <text x="96" y="116" font-family="Noto Color Emoji, sans-serif" font-size="15.5">❌</text>
+  <text x="122.15" y="116" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="15.5" fill="#f1eeff" xml:space="preserve">api: image localhost/api:1.4 is missing and there is no copy. The container</text>
+  <text x="122.15" y="140" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="15.5" fill="#f1eeff" xml:space="preserve">will not start: rebuild the image.</text>
+  <text x="96" y="162" font-family="Noto Color Emoji, sans-serif" font-size="14">🖥</text>
+  <text x="120.2" y="162" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="14" fill="#a99be0" font-style="italic" xml:space="preserve">server-1 · image-keeper</text>
+  <text x="96" y="184" font-family="Noto Color Emoji, sans-serif" font-size="14">⏳</text>
+  <text x="120.2" y="184" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="14" fill="#a99be0" font-style="italic" xml:space="preserve">sent late, it happened at 2026-12-28 04:02</text>
+  <text x="714" y="198" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="12" fill="#8f82c8" text-anchor="end" xml:space="preserve">04:03</text>
+  <text x="652" y="198" font-family="Noto Color Emoji, sans-serif" font-size="12">🔊</text>
+  <circle cx="44" cy="192" r="16" fill="url(#edge)"/>
+  <text x="35" y="198" font-family="Noto Color Emoji, sans-serif" font-size="16">🧊</text>
+  <rect x="72" y="224" width="656" height="104" rx="16" fill="url(#card)" stroke="#3a2f72" filter="url(#sh)"/>
+  <rect x="82" y="238" width="3.5" height="76" rx="1.7" fill="#ffb84d"/>
+  <text x="96" y="256" font-family="Noto Color Emoji, sans-serif" font-size="15.5">⚠️</text>
+  <text x="122.15" y="256" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="15.5" fill="#f1eeff" xml:space="preserve">localhost/report:3 is used by a unit, but there is no such image and no</text>
+  <text x="122.15" y="280" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="15.5" fill="#f1eeff" xml:space="preserve">copy. The container will not start after a restart: rebuild the image.</text>
+  <text x="96" y="302" font-family="Noto Color Emoji, sans-serif" font-size="14">🖥</text>
+  <text x="120.2" y="302" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="14" fill="#a99be0" font-style="italic" xml:space="preserve">server-1 · image-keeper</text>
+  <text x="714" y="316" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="12" fill="#8f82c8" text-anchor="end" xml:space="preserve">09:15</text>
+  <text x="652" y="316" font-family="Noto Color Emoji, sans-serif" font-size="12">🔊</text>
+  <circle cx="44" cy="310" r="16" fill="url(#edge)"/>
+  <text x="35" y="316" font-family="Noto Color Emoji, sans-serif" font-size="16">🧊</text>
+  <rect x="72" y="342" width="656" height="104" rx="16" fill="url(#card)" stroke="#3a2f72" filter="url(#sh)"/>
+  <rect x="82" y="356" width="3.5" height="76" rx="1.7" fill="#ffb84d"/>
+  <text x="96" y="374" font-family="Noto Color Emoji, sans-serif" font-size="15.5">⚠️</text>
+  <text x="122.15" y="374" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="15.5" fill="#f1eeff" xml:space="preserve">Low disk space: 640 MB free for the copies. Copies of images are not</text>
+  <text x="122.15" y="398" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="15.5" fill="#f1eeff" xml:space="preserve">updated until there is at least 1024 MB.</text>
+  <text x="96" y="420" font-family="Noto Color Emoji, sans-serif" font-size="14">🖥</text>
+  <text x="120.2" y="420" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="14" fill="#a99be0" font-style="italic" xml:space="preserve">server-1 · image-keeper</text>
+  <text x="714" y="434" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="12" fill="#8f82c8" text-anchor="end" xml:space="preserve">11:40</text>
+  <text x="652" y="434" font-family="Noto Color Emoji, sans-serif" font-size="12">🔊</text>
+  <circle cx="44" cy="428" r="16" fill="url(#edge)"/>
+  <text x="35" y="434" font-family="Noto Color Emoji, sans-serif" font-size="16">🧊</text>
+  <rect x="72" y="460" width="656" height="80" rx="16" fill="url(#card)" stroke="#3a2f72" filter="url(#sh)"/>
+  <rect x="82" y="474" width="3.5" height="52" rx="1.7" fill="#5ee38a"/>
+  <text x="96" y="492" font-family="Noto Color Emoji, sans-serif" font-size="15.5">✅</text>
+  <text x="122.15" y="492" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="15.5" fill="#f1eeff" xml:space="preserve">There is disk space again (5210 MB free), copies of images are updated.</text>
+  <text x="96" y="514" font-family="Noto Color Emoji, sans-serif" font-size="14">🖥</text>
+  <text x="120.2" y="514" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="14" fill="#a99be0" font-style="italic" xml:space="preserve">server-1 · image-keeper</text>
+  <text x="714" y="528" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="12" fill="#8f82c8" text-anchor="end" xml:space="preserve">12:15</text>
+  <text x="652" y="528" font-family="Noto Color Emoji, sans-serif" font-size="12">🔕</text>
+  <circle cx="44" cy="522" r="16" fill="url(#edge)"/>
+  <text x="35" y="528" font-family="Noto Color Emoji, sans-serif" font-size="16">🧊</text>
+</svg>

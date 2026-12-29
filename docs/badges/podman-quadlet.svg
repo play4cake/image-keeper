@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="134" height="20" viewBox="0 0 134 20" role="img" aria-label="Rootful Podman with Quadlet">
+  <title>Rootful Podman with Quadlet</title>
+  <rect width="22" height="20" fill="#231b4a"/>
+  <rect x="22" width="112" height="20" fill="#892CA0"/>
+  <path d="M11 4 L16.5 7 V13 L11 16 L5.5 13 V7 Z" fill="none" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round"/><path d="M5.5 7 L11 10 L16.5 7 M11 10 V16" fill="none" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round"/>
+  <text x="78" y="14" font-family="DejaVu Sans, Verdana, Noto Sans, sans-serif" font-size="11" fill="#ffffff" text-anchor="middle" textLength="98" lengthAdjust="spacingAndGlyphs">Podman · Quadlet</text>
+</svg>

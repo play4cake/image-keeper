@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="111" height="20" viewBox="0 0 111 20" role="img" aria-label="Python 3.13 service, bash 5 host hook">
+  <title>Python 3.13 service, bash 5 host hook</title>
+  <rect width="22" height="20" fill="#231b4a"/>
+  <rect x="22" width="89" height="20" fill="#3776AB"/>
+  <path d="M8 6 L4.5 10 L8 14 M14 6 L17.5 10 L14 14" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="66.5" y="14" font-family="DejaVu Sans, Verdana, Noto Sans, sans-serif" font-size="11" fill="#ffffff" text-anchor="middle" textLength="75" lengthAdjust="spacingAndGlyphs">Python · bash</text>
+</svg>
