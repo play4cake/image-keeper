@@ -3,12 +3,13 @@
 <p align="center"><a href="#english">🇬🇧 English</a> · <a href="#russian">🇷🇺 Русский</a></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Podman-Quadlet-892CA0?logo=podman&logoColor=white" alt="Podman Quadlet">
-  <img src="https://img.shields.io/badge/Telegram-alerts-26A5E4?logo=telegram&logoColor=white" alt="Telegram">
-  <img src="https://img.shields.io/badge/Prometheus-metrics-E6522C?logo=prometheus&logoColor=white" alt="Prometheus">
-  <img src="https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white" alt="Python 3.13">
-  <img src="https://img.shields.io/badge/bash-5+-4EAA25?logo=gnubash&logoColor=white" alt="bash 5+">
-  <img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT">
+  <a href="https://github.com/play4cake/image-keeper/releases"><img src="https://img.shields.io/github/v/release/play4cake/image-keeper?style=flat-square&amp;color=7cc4ff&amp;labelColor=231b4a" alt="Release"></a>
+  <a href="https://github.com/play4cake/image-keeper/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/play4cake/image-keeper/ci.yml?branch=main&amp;label=CI&amp;style=flat-square&amp;labelColor=231b4a" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/play4cake/image-keeper?style=flat-square&amp;color=a99be0&amp;labelColor=231b4a" alt="License: MIT"></a>
+  <img src="docs/badges/podman-quadlet.svg" alt="Rootful Podman with Quadlet">
+  <img src="docs/badges/telegram.svg" alt="Telegram alerts">
+  <img src="docs/badges/prometheus.svg" alt="Prometheus metrics">
+  <img src="docs/badges/python-bash.svg" alt="Python 3.13 service, bash 5 host hook">
 </p>
 
 <a id="contents"></a>
@@ -40,6 +41,14 @@ Your Quadlet unit uses an image you built on the host, `localhost/something:1.2`
 
 image-keeper keeps a copy of every such image on disk and loads it back right before the unit starts. No registry and no network are needed. It tells you in Telegram when something goes wrong, and Prometheus can read its metrics.
 
+| | |
+|---|---|
+| 💾 **Saves** | every local image your Quadlet units use, again each time its ID changes; checked every minute |
+| ♻️ **Restores** | before the unit starts, from a hook that works even when the service is down |
+| 🔒 **Access** | the service only reads Podman, through its own proxy with no network: images, nothing else |
+| 🔔 **Tells** | Telegram in English or Russian, only about problems and their end; `/health` and `/metrics` |
+| 📦 **Needs** | rootful Podman 5 with Quadlet; bash 5, `zstd`, `curl` and `flock` on the host |
+
 <a id="en-why"></a>
 ## 🤔 Why
 
@@ -49,6 +58,10 @@ A real case: an image was rebuilt under the same tag, but the container was not 
 ## ⚙️ How it works
 
 A small service in a container saves the copies (it reads Podman through its own proxy), and a hook on the host loads them back.
+
+<p align="center"><img src="docs/how-it-works.png" alt="How it works: Quadlet units name the images, the service saves copies through its read-only proxy, the hook on the host loads a lost image back before the unit starts" width="100%"></p>
+
+<details><summary>The same as text</summary>
 
 ```
  /etc/containers/systemd/*.container       Image=localhost/web:2.1
@@ -67,6 +80,8 @@ A small service in a container saves the copies (it reads Podman through its own
  ExecStartPre=-image-keeper ensure %N       one drop-in for every .container
 ```
 
+</details>
+
 - **The service** reads `Image=` of every `.container` in `/etc/containers/systemd` (subfolders too, `users/` is skipped). Every minute it asks Podman for the list of images. Each image that matches `KEEP_REGEX` (by default `^localhost/`) and has a new ID is saved again: `podman save` through the API, `zstd`, then an atomic rename. Copies of images that no unit uses any more are removed. If no units are found at all, nothing is removed: that more likely means the units are being rewritten right now.
 - **The proxy** is a second container from the same image (`python -m image_keeper proxy`). It has no network at all and listens on a unix socket in a volume that only the service mounts, so nothing on the host network can reach it. It passes on four requests: the list of images, `save` of one image, `_ping` and `version`. Everything else gets 403 and never reaches Podman: the service can't start, stop or delete anything, and it can't see containers or events.
 - **The hook** `image-keeper ensure <unit>` runs before every Quadlet container through one drop-in, `container.d/50-image-keeper.conf`. If the unit's image is there, it does nothing. If it is gone, it unpacks the copy into a folder only root can open and loads it only if the archive holds exactly that one image under that name. A failed load never blocks the start (`ExecStartPre=-`), but the load counts towards the unit's `TimeoutStartSec` (90 s by default): for big images give the unit `TimeoutStartSec=300` in `[Service]`. The hook does not need the service: it works when the service is down, and it brings back the image of the service itself.
@@ -77,6 +92,8 @@ A small service in a container saves the copies (it reads Podman through its own
 Only when something is wrong or was fixed. Without Telegram settings it only writes to the log.
 
 <p align="center"><img src="docs/example-en.png" alt="Messages in Telegram" width="600"></p>
+
+<p align="center"><img src="docs/messages-en.png" alt="Telegram chat: a unit without an image and without a copy (sent late), an image that is gone, low disk space and its quiet end" width="600"><br><sub>🔊 with sound, 🔕 silent. The first message waited for the network, so it has the ⏳ line. Example data.</sub></p>
 
 | Message | From | Sound |
 |---|---|---|
@@ -133,6 +150,8 @@ sudo ./install.sh
 
 The installer builds the image (the tests run inside the build), installs the hook and the drop-in, writes four Quadlet files (the service, its proxy, a network and a volume) and starts the two containers. Your other containers are not restarted: Quadlet regenerates their units with the new drop-in at `daemon-reload`, and it takes effect at their next start. The first copies are saved within a minute: `journalctl -u image-keeper -f`.
 
+<p align="center"><img src="docs/terminal-service.png" alt="Terminal: the installer, the log of the service with three saved copies, the report of the once command and the first lines of /metrics" width="90%"><br><sub>The installer, the first copies, <code>once</code> and the beginning of <code>/metrics</code>. image-keeper keeps its own image too. Example data.</sub></p>
+
 **Ready image.** Each release is also published to the GitHub Container Registry: `ghcr.io/play4cake/image-keeper:<version>` (and `:latest`), for example `podman pull ghcr.io/play4cake/image-keeper:1.1.1`. No login is needed. The installer still builds its own copy from the source; the ready image is for your own Quadlet files.
 
 **Signed image.** Since 1.1.1 every published image carries a signed build provenance attestation (SLSA): it proves that the image was built by this repository's release workflow from the tagged commit. To check it, run `gh attestation verify oci://ghcr.io/play4cake/image-keeper:1.1.1 --repo play4cake/image-keeper` (GitHub CLI; the image digest is checked against the attestation).
@@ -187,6 +206,8 @@ sudo podman exec image-keeper python -m image_keeper send-test   # a test messag
 journalctl -u image-keeper                 # what the service did
 journalctl -t image-keeper                 # what the hook did
 ```
+
+<p align="center"><img src="docs/terminal-restore.svg" alt="Animated terminal: podman system prune removes an image, status shows it is gone, the unit starts and the hook loads the image from the copy, status is fine again" width="90%"><br><sub>An image is pruned and comes back when its unit starts. Example data. A still frame: <a href="docs/terminal-restore.png">terminal-restore.png</a>.</sub></p>
 
 <a id="en-safety"></a>
 ## 🔒 Safety
@@ -244,6 +265,14 @@ sudo ./install.sh --uninstall      # remove the containers, units, hook and drop
 
 image-keeper держит на диске копию каждого такого образа и загружает её обратно прямо перед стартом юнита. Ни реестр, ни сеть не нужны. Когда что-то идёт не так, он пишет в Telegram, а Prometheus может читать его метрики.
 
+| | |
+|---|---|
+| 💾 **Сохраняет** | каждый локальный образ ваших Quadlet-юнитов, заново при каждой смене ID; проверка раз в минуту |
+| ♻️ **Возвращает** | перед стартом юнита, хуком, который работает, даже когда сервис лежит |
+| 🔒 **Доступ** | сервис только читает Podman через свой прокси без сети: образы, и больше ничего |
+| 🔔 **Сообщает** | в Telegram, по-русски или по-английски, только о проблемах и об их конце; есть `/health` и `/metrics` |
+| 📦 **Нужно** | Podman 5 от root с Quadlet; bash 5, `zstd`, `curl` и `flock` на хосте |
+
 <a id="ru-why"></a>
 ## 🤔 Зачем
 
@@ -253,6 +282,10 @@ image-keeper держит на диске копию каждого такого
 ## ⚙️ Как работает
 
 Маленький сервис в контейнере сохраняет копии (Podman он читает через свой прокси), а хук на хосте загружает их обратно.
+
+<p align="center"><img src="docs/how-it-works.png" alt="Как работает: Quadlet-юниты называют образы, сервис сохраняет копии через свой прокси только для чтения, хук на хосте возвращает пропавший образ перед стартом юнита" width="100%"><br><sub>Схема (подписи на английском)</sub></p>
+
+<details><summary>То же текстом</summary>
 
 ```
  /etc/containers/systemd/*.container       Image=localhost/web:2.1
@@ -271,6 +304,8 @@ image-keeper держит на диске копию каждого такого
  ExecStartPre=-image-keeper ensure %N       один drop-in на все .container
 ```
 
+</details>
+
 - **Сервис** читает `Image=` из всех `.container` в `/etc/containers/systemd` (с подпапками, `users/` пропускается). Раз в минуту он спрашивает у Podman список образов. Каждый образ, подходящий под `KEEP_REGEX` (по умолчанию `^localhost/`), у которого сменился ID, сохраняется заново: `podman save` через API, `zstd`, затем атомарное переименование. Копии образов, которые больше не нужны ни одному юниту, удаляются. Если юнитов не нашлось вообще, ничего не удаляется: скорее всего, их как раз переписывают.
 - **Прокси** — второй контейнер из того же образа (`python -m image_keeper proxy`). Сети у него нет совсем: он слушает unix-сокет в томе, который подключён только к сервису, поэтому из сети хоста до него не достать. Он пропускает четыре запроса: список образов, `save` одного образа, `_ping` и `version`. Всё остальное получает 403 и до Podman не доходит: сервис не может ничего запустить, остановить или удалить и не видит ни контейнеров, ни событий.
 - **Хук** `image-keeper ensure <юнит>` запускается перед каждым Quadlet-контейнером через один drop-in, `container.d/50-image-keeper.conf`. Образ на месте — ничего не делает. Образа нет — распаковывает копию в папку, куда может зайти только root, и загружает её, только если в архиве ровно этот образ под этим именем. Неудачная загрузка не блокирует старт (`ExecStartPre=-`), но время загрузки входит в `TimeoutStartSec` юнита (по умолчанию 90 с): юнитам с большими образами задайте `TimeoutStartSec=300` в `[Service]`. Сервис хуку не нужен: хук работает, даже когда сервис лежит, и возвращает образ самого сервиса.
@@ -281,6 +316,8 @@ image-keeper держит на диске копию каждого такого
 Только когда что-то сломалось или починилось. Без настроек Telegram — только в журнал.
 
 <p align="center"><img src="docs/example-ru.png" alt="Сообщения в Telegram" width="600"></p>
+
+<p align="center"><img src="docs/messages-ru.png" alt="Чат Telegram: у юнита нет ни образа, ни копии (отправлено позже), нужного образа нет, мало места и тихое сообщение, что место снова есть" width="600"><br><sub>🔊 со звуком, 🔕 без звука. Первое сообщение ждало сеть, поэтому в нём строка с ⏳. Данные вымышленные.</sub></p>
 
 | Сообщение | Кто пишет | Звук |
 |---|---|---|
@@ -337,6 +374,8 @@ sudo ./install.sh
 
 Установщик собирает образ (тесты идут внутри сборки), ставит хук и drop-in, пишет четыре файла Quadlet (сервис, его прокси, сеть и том) и запускает два контейнера. Остальные контейнеры не перезапускаются: Quadlet пересоздаёт их юниты с новым drop-in при `daemon-reload`, и он заработает при их следующем старте. Первые копии сохраняются в течение минуты: `journalctl -u image-keeper -f`.
 
+<p align="center"><img src="docs/terminal-service.png" alt="Терминал: установщик, журнал сервиса с тремя сохранёнными копиями, отчёт команды once и первые строки /metrics" width="90%"><br><sub>Установщик, первые копии, <code>once</code> и начало <code>/metrics</code>. Свой образ image-keeper тоже хранит. Данные вымышленные.</sub></p>
+
 **Готовый образ.** Каждый релиз публикуется и в GitHub Container Registry: `ghcr.io/play4cake/image-keeper:<версия>` (и `:latest`), например `podman pull ghcr.io/play4cake/image-keeper:1.1.1`. Входить в реестр не нужно. Установщик по-прежнему собирает образ сам из исходников; готовый образ — для своих файлов Quadlet.
 
 **Подпись образа.** Начиная с 1.1.1 у каждого опубликованного образа есть подписанная аттестация происхождения сборки (SLSA): она подтверждает, что образ собран процессом релиза этого репозитория из коммита с тегом. Проверка: `gh attestation verify oci://ghcr.io/play4cake/image-keeper:1.1.1 --repo play4cake/image-keeper` (GitHub CLI; дайджест образа сверяется с аттестацией).
@@ -391,6 +430,8 @@ sudo podman exec image-keeper python -m image_keeper send-test   # тестов�
 journalctl -u image-keeper                 # что делал сервис
 journalctl -t image-keeper                 # что делал хук
 ```
+
+<p align="center"><img src="docs/terminal-restore.svg" alt="Анимированный терминал: podman system prune удаляет образ, status показывает, что его нет, юнит стартует, и хук загружает образ из копии, status снова в порядке" width="90%"><br><sub>Образ удалён и возвращается при старте юнита. Данные вымышленные. Статичный кадр: <a href="docs/terminal-restore.png">terminal-restore.png</a>.</sub></p>
 
 <a id="ru-safety"></a>
 ## 🔒 Безопасность

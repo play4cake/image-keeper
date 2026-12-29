@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Renders docs/*.svg to PNG with headless Chrome (no network, local fonts only).
 # Usage: tools/render-images.sh   (needs google-chrome or chromium)
+# The animated SVG (docs/terminal-restore.svg) is rendered with prefers-reduced-motion: the PNG shows the last frame.
+# docs/badges/*.svg are used as SVG and are not rendered.
 set -euo pipefail
 cd "$(dirname "$0")/../docs"
 CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
 # Basic password store (no unlock prompts), no first-run dialogs, no scrollbars.
-FLAGS=(--headless=new --disable-gpu --no-first-run --password-store=basic --use-mock-keychain --hide-scrollbars)
+FLAGS=(--headless=new --disable-gpu --no-first-run --password-store=basic --use-mock-keychain --hide-scrollbars
+  --force-prefers-reduced-motion)
 [ -n "${CI:-}" ] && FLAGS+=(--no-sandbox)
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 for f in *.svg; do

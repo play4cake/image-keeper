@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="656" viewBox="0 0 1000 656">
+  <!-- Terminal: the installer, the log of the service, "once" and a part of /metrics (formats of version 1.1.1; images, IDs and sizes are examples) -->
+  <defs>
+    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2157"/><stop offset="1" stop-color="#1b1640"/></linearGradient>
+    <linearGradient id="tedge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff9a5a"/><stop offset="0.5" stop-color="#9a5be0"/><stop offset="1" stop-color="#4aa8ff"/>
+    </linearGradient>
+    <clipPath id="win"><rect width="1000" height="656" rx="14"/></clipPath>
+  </defs>
+  <g clip-path="url(#win)">
+    <rect width="1000" height="656" fill="#0e0b1f"/>
+  <g font-family="DejaVu Sans Mono, Noto Sans Mono, Menlo, Consolas, monospace" font-size="14" xml:space="preserve">
+    <text x="24" y="70" xml:space="preserve" style="white-space:pre"><tspan fill="#5ee38a" font-weight="bold">$</tspan> <tspan fill="#ffffff">sudo ./install.sh</tspan></text>
+    <text x="24.0" y="90" fill="#7cc4ff" xml:space="preserve" style="white-space:pre">==&gt; building localhost/image-keeper:1.1.1 (the tests run inside the build)</text>
+    <text x="24.0" y="110" fill="#7cc4ff" xml:space="preserve" style="white-space:pre">==&gt; the hook /usr/local/sbin/image-keeper</text>
+    <text x="24.0" y="130" fill="#7cc4ff" xml:space="preserve" style="white-space:pre">==&gt; settings: /etc/container-notify.env + /etc/image-keeper.env</text>
+    <text x="24.0" y="150" fill="#7cc4ff" xml:space="preserve" style="white-space:pre">==&gt; Quadlet units</text>
+    <text x="24.0" y="170" fill="#f1eeff" xml:space="preserve" style="white-space:pre">Done. The first copies are being saved now:</text>
+    <text x="24.0" y="190" fill="#a99be0" xml:space="preserve" style="white-space:pre">  journalctl -u image-keeper -f      image-keeper status      podman exec image-keeper python -m image_keeper se</text>
+    <text x="24.0" y="210" fill="#a99be0" xml:space="preserve" style="white-space:pre">nd-test</text>
+    <text x="24" y="230" xml:space="preserve" style="white-space:pre"><tspan fill="#5ee38a" font-weight="bold">$</tspan> <tspan fill="#ffffff">journalctl -u image-keeper -o cat | grep INFO</tspan></text>
+    <text x="24.0" y="250" fill="#7cc4ff" font-weight="bold" xml:space="preserve" style="white-space:pre">INFO</text>
+    <text x="57.7" y="250" fill="#f1eeff" xml:space="preserve" style="white-space:pre"> image-keeper 1.1.1: copies in /data, units in /quadlet, API unix:///proxy/podman.sock, a pass every 60 s, T</text>
+    <text x="24.0" y="270" fill="#f1eeff" xml:space="preserve" style="white-space:pre">elegram on</text>
+    <text x="24.0" y="290" fill="#7cc4ff" font-weight="bold" xml:space="preserve" style="white-space:pre">INFO</text>
+    <text x="66.2" y="290" fill="#5ee38a" xml:space="preserve" style="white-space:pre">copy saved:</text>
+    <text x="167.3" y="290" fill="#ffffff" font-weight="bold" xml:space="preserve" style="white-space:pre">localhost/api:1.4</text>
+    <text x="319.1" y="290" fill="#d9d2ff" xml:space="preserve" style="white-space:pre">(b71c0e52a9d4, 171.5 MB raw, 61.0 MB on disk, 4 s)</text>
+    <text x="24.0" y="310" fill="#7cc4ff" font-weight="bold" xml:space="preserve" style="white-space:pre">INFO</text>
+    <text x="66.2" y="310" fill="#5ee38a" xml:space="preserve" style="white-space:pre">copy saved:</text>
+    <text x="167.3" y="310" fill="#ffffff" font-weight="bold" xml:space="preserve" style="white-space:pre">localhost/image-keeper:1.1.1</text>
+    <text x="411.8" y="310" fill="#d9d2ff" xml:space="preserve" style="white-space:pre">(90ad3f6e1c78, 58.6 MB raw, 23.3 MB on disk, 2 s)</text>
+    <text x="24.0" y="330" fill="#7cc4ff" font-weight="bold" xml:space="preserve" style="white-space:pre">INFO</text>
+    <text x="66.2" y="330" fill="#5ee38a" xml:space="preserve" style="white-space:pre">copy saved:</text>
+    <text x="167.3" y="330" fill="#ffffff" font-weight="bold" xml:space="preserve" style="white-space:pre">localhost/web:2.1</text>
+    <text x="319.1" y="330" fill="#d9d2ff" xml:space="preserve" style="white-space:pre">(3f9c1a7be204, 148.3 MB raw, 54.2 MB on disk, 3 s)</text>
+    <text x="24" y="350" xml:space="preserve" style="white-space:pre"><tspan fill="#5ee38a" font-weight="bold">$</tspan> <tspan fill="#ffffff">sudo podman exec image-keeper python -m image_keeper once</tspan></text>
+    <text x="24.0" y="370" fill="#f1eeff" xml:space="preserve" style="white-space:pre">localhost/api:1.4                                </text>
+    <text x="437.1" y="370" fill="#5ee38a" xml:space="preserve" style="white-space:pre">present </text>
+    <text x="512.9" y="370" fill="#5ee38a" xml:space="preserve" style="white-space:pre">up to date</text>
+    <text x="24.0" y="390" fill="#f1eeff" xml:space="preserve" style="white-space:pre">localhost/image-keeper:1.1.1                     </text>
+    <text x="437.1" y="390" fill="#5ee38a" xml:space="preserve" style="white-space:pre">present </text>
+    <text x="512.9" y="390" fill="#5ee38a" xml:space="preserve" style="white-space:pre">up to date</text>
+    <text x="24.0" y="410" fill="#f1eeff" xml:space="preserve" style="white-space:pre">localhost/web:2.1                                </text>
+    <text x="437.1" y="410" fill="#5ee38a" xml:space="preserve" style="white-space:pre">present </text>
+    <text x="512.9" y="410" fill="#5ee38a" xml:space="preserve" style="white-space:pre">up to date</text>
+    <text x="24" y="430" xml:space="preserve" style="white-space:pre"><tspan fill="#5ee38a" font-weight="bold">$</tspan> <tspan fill="#ffffff">sudo podman exec image-keeper wget -qO- 127.0.0.1:9890/metrics | grep -v '#' | head -n 9</tspan></text>
+    <text x="24.0" y="450" fill="#f1eeff" xml:space="preserve" style="white-space:pre">image_keeper_info</text>
+    <text x="167.3" y="450" fill="#a99be0" xml:space="preserve" style="white-space:pre">{version="</text>
+    <text x="251.6" y="450" fill="#7cc4ff" xml:space="preserve" style="white-space:pre">1.1.1</text>
+    <text x="293.8" y="450" fill="#a99be0" xml:space="preserve" style="white-space:pre">"}</text>
+    <text x="319.1" y="450" fill="#ffe08a" font-weight="bold" xml:space="preserve" style="white-space:pre">1</text>
+    <text x="24.0" y="470" fill="#f1eeff" xml:space="preserve" style="white-space:pre">image_keeper_up </text>
+    <text x="158.9" y="470" fill="#5ee38a" font-weight="bold" xml:space="preserve" style="white-space:pre">1</text>
+    <text x="24.0" y="490" fill="#f1eeff" xml:space="preserve" style="white-space:pre">image_keeper_images </text>
+    <text x="192.6" y="490" fill="#ffe08a" font-weight="bold" xml:space="preserve" style="white-space:pre">3</text>
+    <text x="24.0" y="510" fill="#f1eeff" xml:space="preserve" style="white-space:pre">image_keeper_image_protected</text>
+    <text x="260.0" y="510" fill="#a99be0" xml:space="preserve" style="white-space:pre">{image="</text>
+    <text x="327.5" y="510" fill="#7cc4ff" xml:space="preserve" style="white-space:pre">localhost/api:1.4</text>
+    <text x="470.8" y="510" fill="#a99be0" xml:space="preserve" style="white-space:pre">"}</text>
+    <text x="496.1" y="510" fill="#5ee38a" font-weight="bold" xml:space="preserve" style="white-space:pre">1</text>
+    <text x="24.0" y="530" fill="#f1eeff" xml:space="preserve" style="white-space:pre">image_keeper_image_protected</text>
+    <text x="260.0" y="530" fill="#a99be0" xml:space="preserve" style="white-space:pre">{image="</text>
+    <text x="327.5" y="530" fill="#7cc4ff" xml:space="preserve" style="white-space:pre">localhost/image-keeper:1.1.1</text>
+    <text x="563.5" y="530" fill="#a99be0" xml:space="preserve" style="white-space:pre">"}</text>
+    <text x="588.8" y="530" fill="#5ee38a" font-weight="bold" xml:space="preserve" style="white-space:pre">1</text>
+    <text x="24.0" y="550" fill="#f1eeff" xml:space="preserve" style="white-space:pre">image_keeper_image_protected</text>
+    <text x="260.0" y="550" fill="#a99be0" xml:space="preserve" style="white-space:pre">{image="</text>
+    <text x="327.5" y="550" fill="#7cc4ff" xml:space="preserve" style="white-space:pre">localhost/web:2.1</text>
+    <text x="470.8" y="550" fill="#a99be0" xml:space="preserve" style="white-space:pre">"}</text>
+    <text x="496.1" y="550" fill="#5ee38a" font-weight="bold" xml:space="preserve" style="white-space:pre">1</text>
+    <text x="24.0" y="570" fill="#f1eeff" xml:space="preserve" style="white-space:pre">image_keeper_image_present</text>
+    <text x="243.2" y="570" fill="#a99be0" xml:space="preserve" style="white-space:pre">{image="</text>
+    <text x="310.6" y="570" fill="#7cc4ff" xml:space="preserve" style="white-space:pre">localhost/api:1.4</text>
+    <text x="453.9" y="570" fill="#a99be0" xml:space="preserve" style="white-space:pre">"}</text>
+    <text x="479.2" y="570" fill="#5ee38a" font-weight="bold" xml:space="preserve" style="white-space:pre">1</text>
+    <text x="24.0" y="590" fill="#f1eeff" xml:space="preserve" style="white-space:pre">image_keeper_image_present</text>
+    <text x="243.2" y="590" fill="#a99be0" xml:space="preserve" style="white-space:pre">{image="</text>
+    <text x="310.6" y="590" fill="#7cc4ff" xml:space="preserve" style="white-space:pre">localhost/image-keeper:1.1.1</text>
+    <text x="546.7" y="590" fill="#a99be0" xml:space="preserve" style="white-space:pre">"}</text>
+    <text x="571.9" y="590" fill="#5ee38a" font-weight="bold" xml:space="preserve" style="white-space:pre">1</text>
+    <text x="24.0" y="610" fill="#f1eeff" xml:space="preserve" style="white-space:pre">image_keeper_image_present</text>
+    <text x="243.2" y="610" fill="#a99be0" xml:space="preserve" style="white-space:pre">{image="</text>
+    <text x="310.6" y="610" fill="#7cc4ff" xml:space="preserve" style="white-space:pre">localhost/web:2.1</text>
+    <text x="453.9" y="610" fill="#a99be0" xml:space="preserve" style="white-space:pre">"}</text>
+    <text x="479.2" y="610" fill="#5ee38a" font-weight="bold" xml:space="preserve" style="white-space:pre">1</text>
+    <text x="24" y="630" xml:space="preserve" style="white-space:pre"><tspan fill="#5ee38a" font-weight="bold">$</tspan> <tspan fill="#ffffff"></tspan></text>
+  </g>
+    <rect x="40.9" y="617" width="8.4" height="17" fill="#c9b8ff"/>
+    <rect width="1000" height="40" fill="url(#bar)"/>
+    <rect y="40" width="1000" height="1" fill="#3a2f72"/>
+  </g>
+  <circle cx="22" cy="20" r="6.5" fill="#ff5f57"/><circle cx="42" cy="20" r="6.5" fill="#febc2e"/><circle cx="62" cy="20" r="6.5" fill="#28c840"/>
+  <text x="500" y="25" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="13" fill="#a99be0" text-anchor="middle" xml:space="preserve">user@server-1: ~/image-keeper</text>
+  <rect x="844" y="10" width="142" height="20" rx="10" fill="#120f26" stroke="#9a5be0" stroke-opacity="0.6"/>
+  <text x="915.248" y="24" font-family="DejaVu Sans, Noto Sans, sans-serif" font-size="11" fill="#d9d2ff" text-anchor="middle" xml:space="preserve">image-keeper 1.1.1</text>
+  <rect x="1" y="1" width="998" height="654" rx="13" fill="none" stroke="url(#tedge)" stroke-opacity="0.55" stroke-width="2"/>
+</svg>

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- README: a short overview, new pictures (chats, terminals, a diagram) and one row of badges.
+
 ## 1.1.1 — 2026-12-28
 
 - Published images carry a signed build provenance attestation; the README shows how to check it.
