@@ -17,7 +17,7 @@ set -uo pipefail
 # (Telegram then refuses the whole message). The same line as in container-notify.
 shopt -u patsub_replacement 2>/dev/null || true
 
-VERSION=1.1.1
+VERSION=1.1.2
 SHARED_ENV=/etc/container-notify.env
 ENV_FILE="${IMAGE_KEEPER_ENV:-/etc/image-keeper.env}"
 

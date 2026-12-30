@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 import urllib.parse
 import urllib.request
 
@@ -331,6 +332,66 @@ class TestSave(Base):
         os.remove(os.path.join(self.units, "web.container"))
         self.keeper.run_once()
         self.assertTrue(os.path.exists(self.copy("localhost/web:1") + ".tar.zst"))
+
+    def test_copies_stay_while_a_file_that_named_them_cannot_be_read(self):
+        self.podman.images = {"localhost/web:1": "w1", "localhost/api:1": "a1", "localhost/old:1": "o1"}
+        for name in ("web", "api", "old"):
+            self.unit(name, f"localhost/{name}:1")
+        self.keeper.run_once()
+        path = os.path.join(self.units, "api.container")
+        os.remove(path)
+        os.symlink("/nonexistent/file", path)     # unreadable for root too, unlike chmod
+        os.remove(os.path.join(self.units, "old.container"))
+        for restarted in (False, True):
+            if restarted:
+                self.make()
+            self.keeper.run_once()
+            self.assertTrue(os.path.exists(self.copy("localhost/api:1") + ".tar.zst"))
+            self.assertTrue(os.path.exists(self.copy("localhost/api:1") + ".id"))
+            # its own file is known and gone, the unreadable one has nothing to do with it
+            self.assertFalse(os.path.exists(self.copy("localhost/old:1") + ".tar.zst"))
+        os.remove(path)
+        self.keeper.run_once()
+        self.assertFalse(os.path.exists(self.copy("localhost/api:1") + ".tar.zst"))
+        self.assertTrue(os.path.exists(self.copy("localhost/web:1") + ".tar.zst"))
+
+    def test_copies_stay_while_a_folder_cannot_be_listed(self):
+        self.podman.images = {"localhost/web:1": "w1", "localhost/api:1": "a1"}
+        self.unit("web", "localhost/web:1")
+        self.unit("sub/api", "localhost/api:1")
+        self.keeper.run_once()
+        folder = os.path.join(self.units, "sub")
+        real = os.scandir
+
+        def scandir(path="."):
+            if str(path) == folder:
+                raise PermissionError(13, "Permission denied", folder)
+            return real(path)
+
+        with unittest.mock.patch("os.scandir", scandir):
+            self.keeper.run_once()
+            self.assertTrue(os.path.exists(self.copy("localhost/api:1") + ".tar.zst"))
+        self.keeper.run_once()
+        self.assertTrue(os.path.exists(self.copy("localhost/api:1") + ".tar.zst"))
+
+    def test_copies_of_an_older_version_stay_while_something_cannot_be_read(self):
+        self.podman.images = {"localhost/web:1": "w1", "localhost/api:1": "a1"}
+        self.unit("web", "localhost/web:1")
+        self.unit("api", "localhost/api:1")
+        self.keeper.run_once()
+        for content in (None, "{broken", "[]"):    # no record yet, or a damaged one
+            record = os.path.join(self.keep, "sources.json")
+            if os.path.exists(record):
+                os.remove(record)
+            if content is not None:
+                with open(record, "w", encoding="utf-8") as f:
+                    f.write(content)
+            path = os.path.join(self.units, "api.container")
+            os.remove(path)
+            os.symlink("/nonexistent/file", path)
+            self.make()
+            self.keeper.run_once()
+            self.assertTrue(os.path.exists(self.copy("localhost/api:1") + ".tar.zst"), content)
 
     def test_leftovers_of_a_killed_run_are_removed(self):
         os.makedirs(self.keep)

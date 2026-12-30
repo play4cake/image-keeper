@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.1.2 — 2026-12-30
 
+- Fix: a unit file or a folder that could not be read (a broken link, no permission, a missing mount) was treated as
+  one that names no images, and the copies of its images were deleted. The service now remembers which file each copy
+  comes from (`sources.json` next to the copies) and keeps the copy while that file can't be read.
+- An unreadable file or folder is logged once, not in every pass.
 - README: a short overview, new pictures (chats, terminals, a diagram) and one row of badges.
 - README: the English and Russian parts match, explanations moved out of the code blocks, long paragraphs split.
 
