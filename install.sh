@@ -1,20 +1,32 @@
 #!/usr/bin/env bash
-# Installs or updates image-keeper on this host (root, rootful Podman with Quadlet):
-#   the image localhost/image-keeper:<version>  built here (the tests run during the build)
-#   quadlet/*                                    -> /etc/containers/systemd/ (the service, its proxy, a network, a volume)
-#   host/image-keeper                            -> /usr/local/sbin/image-keeper (the hook, loads lost images)
-#   quadlet/50-image-keeper.conf                 -> /etc/containers/systemd/container.d/ (the hook before every container)
-#   settings: /etc/image-keeper.env (created if missing), on top of /etc/container-notify.env if that exists
-#   podman.socket is enabled if it is not (the proxy talks to Podman through it)
+# EN: Installs or updates image-keeper on this host (root, rootful Podman with Quadlet):
+#     the image localhost/image-keeper:<version>  built here (the tests run during the build)
+#     quadlet/*                                    -> /etc/containers/systemd/ (the service, its proxy, a network, a volume)
+#     host/image-keeper                            -> /usr/local/sbin/image-keeper (the hook, loads lost images)
+#     quadlet/50-image-keeper.conf                 -> /etc/containers/systemd/container.d/ (the hook before every container)
+#     settings: /etc/image-keeper.env (created if missing), on top of /etc/container-notify.env if that exists
+#     podman.socket is enabled if it is not (the proxy talks to Podman through it)
 #
-#   sudo ./install.sh              install or update; only the two image-keeper containers are restarted
-#   sudo ./install.sh --uninstall  remove the containers, units and hook; copies, settings and image stay
+#     sudo ./install.sh              install or update; only the two image-keeper containers are restarted
+#     sudo ./install.sh --uninstall  remove the containers, units and hook; copies, settings and image stay
+# RU: Ставит или обновляет image-keeper на этом хосте (root, Podman от root с Quadlet):
+#     образ localhost/image-keeper:<версия>        собирается здесь (тесты идут во время сборки)
+#     quadlet/*                                    -> /etc/containers/systemd/ (сервис, его прокси, сеть, том)
+#     host/image-keeper                            -> /usr/local/sbin/image-keeper (хук, загружает пропавшие образы)
+#     quadlet/50-image-keeper.conf                 -> /etc/containers/systemd/container.d/ (хук перед каждым контейнером)
+#     настройки: /etc/image-keeper.env (создаётся, если нет), поверх /etc/container-notify.env, если он есть
+#     podman.socket включается, если выключен (через него прокси общается с Podman)
+#
+#     sudo ./install.sh              установить или обновить; перезапускаются только два контейнера image-keeper
+#     sudo ./install.sh --uninstall  удалить контейнеры, юниты и хук; копии, настройки и образ остаются
 set -Eeuo pipefail
 
 QUADLET_DIR="/etc/containers/systemd"
 DROPIN_DIR="$QUADLET_DIR/container.d"
 BIN="/usr/local/sbin/image-keeper"
-LINK="/usr/sbin/image-keeper"           # sudo on RHEL-like systems does not look into /usr/local/sbin
+# EN: sudo on RHEL-like systems does not look into /usr/local/sbin
+# RU: sudo в системах вроде RHEL не ищет в /usr/local/sbin
+LINK="/usr/sbin/image-keeper"
 KEEP_DIR="/var/lib/image-keeper"
 OWN_ENV="/etc/image-keeper.env"
 SHARED_ENV="/etc/container-notify.env"
@@ -25,7 +37,10 @@ UNINSTALL=0
 for arg in "$@"; do
   case "$arg" in
     --uninstall) UNINSTALL=1 ;;
-    -h|--help)   sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)
+      case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in ru*) l=RU ;; *) l=EN ;; esac
+      awk -v l="$l:" 'NR > 1 && !/^#/ {exit} /^# (EN|RU): / {on = $2 == l; sub(/(EN|RU): /, "")} on {sub(/^# ?/, ""); print}' "$0"
+      exit 0 ;;
     *)           echo "unknown option: $arg (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -42,7 +57,9 @@ if (( UNINSTALL )); then
   [[ -L "$LINK" ]] && rm -f "$LINK"
   rm -f "$BIN"
   systemctl daemon-reload
-  podman volume rm -f image-keeper-proxy >/dev/null 2>&1 || true     # it held only the proxy socket
+  # EN: it held only the proxy socket
+  # RU: в нём был только сокет прокси
+  podman volume rm -f image-keeper-proxy >/dev/null 2>&1 || true
   echo "Removed. The copies are still in $KEEP_DIR, the settings in $OWN_ENV (if any),"
   echo "the image in podman: delete them if you don't need them."
   exit 0
@@ -68,7 +85,9 @@ IMAGE="localhost/image-keeper:$VERSION"
 
 echo "==> building $IMAGE (the tests run inside the build)"
 old_id=$(podman image inspect --format '{{.Id}}' "$IMAGE" 2>/dev/null || true)
-podman build -q --format docker -t "$IMAGE" . >/dev/null   # docker format keeps the HEALTHCHECK
+# EN: docker format keeps the HEALTHCHECK
+# RU: формат docker сохраняет HEALTHCHECK
+podman build -q --format docker -t "$IMAGE" . >/dev/null
 new_id=$(podman image inspect --format '{{.Id}}' "$IMAGE")
 
 echo "==> the hook $BIN"
@@ -95,7 +114,9 @@ HOST_TZ=$(timedatectl show -p Timezone --value 2>/dev/null || true)
 
 echo "==> Quadlet units"
 changed=0
-put() {   # put <source> <target>: write only if different; remembers that something changed
+# EN: put <source> <target>: write only if different; remembers that something changed
+# RU: put <источник> <цель>: пишет, только если есть отличия; запоминает, что что-то изменилось
+put() {
   local tmp; tmp=$(mktemp)
   sed -e "s|@VERSION@|$VERSION|g" -e "s|@TZ@|$HOST_TZ|g" "${drop_shared[@]}" "$1" > "$tmp"
   if [[ -f "$2" ]] && cmp -s "$tmp" "$2"; then rm -f "$tmp"; return 0; fi
@@ -104,7 +125,7 @@ put() {   # put <source> <target>: write only if different; remembers that somet
 for f in "${QFILES[@]}"; do
   put "quadlet/$f" "$QUADLET_DIR/$f"
 done
-if command -v restorecon >/dev/null; then            # only what this script wrote
+if command -v restorecon >/dev/null; then            # only what this script wrote · только то, что записал этот скрипт
   restorecon -F "$BIN" "$DROPIN_DIR/50-image-keeper.conf" "${QFILES[@]/#/$QUADLET_DIR/}" 2>/dev/null || true
   restorecon -RF "$KEEP_DIR" 2>/dev/null || true
 fi
@@ -112,7 +133,8 @@ fi
 QUADLET=""
 for q in /usr/libexec/podman/quadlet /usr/lib/podman/quadlet; do [[ -x "$q" ]] && QUADLET="$q" && break; done
 [[ -n "$QUADLET" ]] || { echo "the quadlet generator was not found: is this Podman too old for Quadlet?" >&2; exit 1; }
-# the units it prints can hold settings of other units (passwords in Environment=): only its errors are shown
+# EN: the units it prints can hold settings of other units (passwords in Environment=): only its errors are shown
+# RU: в выведенных юнитах могут быть настройки других юнитов (пароли в Environment=): показываем только ошибки
 qerr=$(mktemp)
 generated=$("$QUADLET" -dryrun 2>"$qerr") || { tail -20 "$qerr" >&2; rm -f "$qerr"; echo "quadlet -dryrun failed" >&2; exit 1; }
 rm -f "$qerr"
@@ -123,7 +145,9 @@ fi
 systemctl daemon-reload
 
 for u in "${UNITS[@]}"; do
-  if (( changed )) || ! systemctl is-active -q "$u.service" || [[ "$old_id" != "$new_id" ]]; then   # both run this image
+  # EN: both run this image
+  # RU: оба работают на этом образе
+  if (( changed )) || ! systemctl is-active -q "$u.service" || [[ "$old_id" != "$new_id" ]]; then
     systemctl restart "$u.service"
   fi
 done

@@ -1,4 +1,6 @@
-"""python -m image_keeper run | once | healthcheck | send-test | proxy | proxy-check | version"""
+"""EN: Usage: python -m image_keeper run | once | healthcheck | send-test | proxy | proxy-check | version
+RU: Запуск: python -m image_keeper run | once | healthcheck | send-test | proxy | proxy-check | version
+"""
 
 import logging
 import logging.handlers
@@ -30,7 +32,9 @@ USAGE = """usage: python -m image_keeper <command>
 
 
 class Quiet(logging.Filter):
-    """The same line again within an hour is dropped, so a problem that lasts does not flood the log."""
+    """EN: The same line again within an hour is dropped, so a problem that lasts does not flood the log.
+    RU: Такая же строка в течение часа отбрасывается, чтобы затянувшаяся проблема не заливала журнал.
+    """
 
     def __init__(self, window=3600):
         super().__init__()
@@ -89,7 +93,9 @@ def run(cfg):
     while not stop.is_set():
         try:
             keeper.run_once()
-        except Exception:  # a bug must not stop the service; it is logged and the next pass comes
+        # EN: a bug must not stop the service; it is logged and the next pass comes
+        # RU: ошибка в коде не должна останавливать сервис: она пишется в журнал, и будет следующий проход
+        except Exception:
             log.exception("the pass failed")
         stop.wait(cfg.poll_seconds)
     return 0

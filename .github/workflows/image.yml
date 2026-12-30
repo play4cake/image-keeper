@@ -1,9 +1,13 @@
 name: Image
 
-# Builds the container image of a release and publishes it to the GitHub Container Registry:
-#   ghcr.io/<owner>/<repo>:<version>, and :latest when this release is the latest one.
-# Runs only for a published release, or by hand for a release that already exists.
-# Pull requests and pushes never publish anything. The built-in GITHUB_TOKEN is used; no personal token.
+# EN: Builds the container image of a release and publishes it to the GitHub Container Registry:
+#     ghcr.io/<owner>/<repo>:<version>, and :latest when this release is the latest one.
+#   Runs only for a published release, or by hand for a release that already exists.
+#   Pull requests and pushes never publish anything. The built-in GITHUB_TOKEN is used; no personal token.
+# RU: Собирает образ контейнера для релиза и публикует его в GitHub Container Registry:
+#   ghcr.io/<owner>/<repo>:<version>, а также :latest, если этот релиз последний.
+#   Запускается только при публикации релиза или вручную для уже существующего релиза.
+#   Pull request и push ничего не публикуют. Используется встроенный GITHUB_TOKEN, личный токен не нужен.
 on:
   release:
     types: [published]
@@ -19,7 +23,8 @@ on:
 
 permissions: {}
 
-# One run at a time per repository, so two releases cannot race for :latest.
+# EN: One run at a time per repository, so two releases cannot race for :latest.
+# RU: Один запуск на репозиторий за раз, чтобы два релиза не боролись за :latest.
 concurrency:
   group: image-${{ github.repository }}
   cancel-in-progress: false
@@ -31,7 +36,8 @@ jobs:
     permissions:
       contents: read
       packages: write
-      # signed build provenance (actions/attest): a Sigstore certificate for this run, stored by GitHub
+      # EN: signed build provenance (actions/attest): a Sigstore certificate for this run, stored by GitHub
+      # RU: подписанное подтверждение сборки (actions/attest): сертификат Sigstore для этого запуска, хранит GitHub
       id-token: write
       attestations: write
     env:
@@ -55,7 +61,8 @@ jobs:
             echo "::error::$TAG is a draft or has no release" >&2
             exit 1
           fi
-          # :latest moves only when this tag is the latest release (no drafts, no prereleases, no older tags).
+          # EN: :latest moves only when this tag is the latest release (no drafts, no prereleases, no older tags).
+          # RU: :latest переходит, только если этот тег - последний релиз (не черновик, не предварительный, не старый тег).
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           if [ "$latest" = "$TAG" ] && [ "$pre" = false ]; then
             echo "LATEST=true" >> "$GITHUB_ENV"
@@ -87,7 +94,8 @@ jobs:
           file=Containerfile
           [ -f "$file" ] || file=Dockerfile
           image="ghcr.io/${GITHUB_REPOSITORY,,}:${TAG#v}"
-          # --format docker: the OCI format has no HEALTHCHECK, and Docker would run the container without it.
+          # EN: --format docker: the OCI format has no HEALTHCHECK, and Docker would run the container without it.
+          # RU: --format docker: в формате OCI нет HEALTHCHECK, и Docker запускал бы контейнер без него.
           podman build --format docker --pull=always -f "$file" -t "$image" \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.title=${GITHUB_REPOSITORY#*/}" \
@@ -99,8 +107,10 @@ jobs:
           echo "IMAGE=$image" >> "$GITHUB_ENV"
           echo "FILE=$file" >> "$GITHUB_ENV"
 
-      # The layers this repository adds and the image config are checked; the layers shared with the
-      # base image (the FROM line) are skipped. The verdict comes from the output, not from exit codes.
+      # EN: The layers this repository adds and the image config are checked; the layers shared with the
+      #   base image (the FROM line) are skipped. The verdict comes from the output, not from exit codes.
+      # RU: Проверяются слои, которые добавляет этот репозиторий, и конфигурация образа; слои, общие с
+      #   базовым образом (строка FROM), пропускаются. Вердикт берётся из вывода, а не из кодов возврата.
       - name: No secrets in the image
         run: |
           set -euo pipefail
@@ -174,7 +184,8 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s' "$GH_TOKEN" | podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          # Asks the registry, not the local storage (the image was just built here). skopeo reads the login above.
+          # EN: Asks the registry, not the local storage (the image was just built here). skopeo reads the login above.
+          # RU: Спрашиваем реестр, а не локальное хранилище (образ только что собран здесь). skopeo берёт вход, сделанный выше.
           if out=$(skopeo inspect --raw "docker://$IMAGE" 2>&1); then
             if [ "$OVERWRITE" != true ]; then
               echo "::error::$IMAGE is already published; run by hand with overwrite to replace it" >&2
@@ -201,8 +212,10 @@ jobs:
             echo "digest: \`$(cat "$RUNNER_TEMP/digest")\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # Proof that this repository and this workflow built the image. Check before use:
-      #   gh attestation verify oci://ghcr.io/<owner>/<repo>:<version> -R <owner>/<repo>
+      # EN: Proof that this repository and this workflow built the image. Check before use:
+      #     gh attestation verify oci://ghcr.io/<owner>/<repo>:<version> -R <owner>/<repo>
+      # RU: Подтверждение, что образ собрали этот репозиторий и этот workflow. Проверка перед использованием:
+      #     gh attestation verify oci://ghcr.io/<owner>/<repo>:<version> -R <owner>/<repo>
       - name: Build provenance attestation
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:

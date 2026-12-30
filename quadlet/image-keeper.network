@@ -1,3 +1,4 @@
-# image-keeper: its own network, only to reach Telegram (the proxy has no network)
+# EN: image-keeper: its own network, only to reach Telegram (the proxy has no network)
+# RU: image-keeper: своя сеть, только для доступа к Telegram (у прокси сети нет)
 [Network]
 NetworkName=image-keeper

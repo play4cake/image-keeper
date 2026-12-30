@@ -1,8 +1,8 @@
-# real settings with your bot token: never publish them
+# real settings with your bot token: never publish them · настоящие настройки с токеном бота: не публиковать
 *.env
 *.env?*
 !*.env.example
-# editor leftovers
+# editor leftovers · остатки редакторов
 *.bak
 *.old
 *.save

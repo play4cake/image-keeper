@@ -1,13 +1,23 @@
-"""Telegram messages, the outbox and alert state.
+"""EN: Telegram messages, the outbox and alert state.
 
-The outbox is shared with the host hook (host/image-keeper): when Telegram can't be reached at a
-start, the hook leaves the message there and this service sends it later.
-  KEEP_DIR/.outbox/<unix ns>-<pid>.msg   first line 0|1 (loud), then the ready HTML text
-  KEEP_DIR/.alerts/<key>                 unix time when the alert was last sent (this service only)
+  The outbox is shared with the host hook (host/image-keeper): when Telegram can't be reached at a
+  start, the hook leaves the message there and this service sends it later.
+    KEEP_DIR/.outbox/<unix ns>-<pid>.msg   first line 0|1 (loud), then the ready HTML text
+    KEEP_DIR/.alerts/<key>                 unix time when the alert was last sent (this service only)
 
-1.1.0: with TV_URL and TV_TOKEN set, messages go to the alert gateway (telegram-visord, POST /v1/send);
-the gateway signs them «image-keeper · host» and picks the bot. A gateway that refuses the key -> straight
-to Telegram; a gateway that can't be reached -> the outbox, and after TV_FALLBACK_AFTER s straight to Telegram.
+  1.1.0: with TV_URL and TV_TOKEN set, messages go to the alert gateway (telegram-visord, POST /v1/send);
+  the gateway signs them «image-keeper · host» and picks the bot. A gateway that refuses the key -> straight
+  to Telegram; a gateway that can't be reached -> the outbox, and after TV_FALLBACK_AFTER s straight to Telegram.
+RU: Сообщения Telegram, папка outbox и состояние алертов.
+
+  Папка outbox общая с хуком на хосте (host/image-keeper): когда при запуске Telegram недоступен,
+  хук оставляет сообщение там, а этот сервис отправляет его позже.
+    KEEP_DIR/.outbox/<unix нс>-<pid>.msg   первая строка 0|1 (громко), затем готовый текст HTML
+    KEEP_DIR/.alerts/<ключ>                unix-время последней отправки алерта (только этот сервис)
+
+  1.1.0: если заданы TV_URL и TV_TOKEN, сообщения идут в шлюз алертов (telegram-visord, POST /v1/send);
+  шлюз подписывает их «image-keeper · хост» и сам выбирает бота. Шлюз не принял ключ -> напрямую
+  в Telegram; шлюз недоступен -> в outbox, а через TV_FALLBACK_AFTER с напрямую в Telegram.
 """
 
 import glob
@@ -26,7 +36,8 @@ log = logging.getLogger("image-keeper")
 
 OUTBOX_MAX = 50
 OUTBOX_MAX_AGE = 2 * 24 * 3600
-# our own signature (also the one of the host hook): the gateway puts its own
+# EN: our own signature (also the one of the host hook): the gateway puts its own
+# RU: наша подпись (и подпись хука на хосте): шлюз ставит свою
 FOOTER_RE = re.compile(r"\n?<i>🖥 [^<\n]* · image-keeper</i>")
 
 
@@ -55,7 +66,9 @@ class Notifier:
         return "<i>" + html.escape(f"🖥 {self.cfg.host_label} · image-keeper", quote=False) + "</i>"
 
     def visor_post(self, loud, text):
-        """One try at the gateway, at most 10 s: the HTTP code, 0 = no answer."""
+        """EN: One try at the gateway, at most 10 s: the HTTP code, 0 = no answer.
+        RU: Одна попытка через шлюз, не дольше 10 с: код HTTP, 0 = нет ответа.
+        """
         body = {"service": "image-keeper", "text": FOOTER_RE.sub("", text).strip() or "-",
                 "level": "crit" if loud else "info", "silent": not loud}
         req = urllib.request.Request(
@@ -74,7 +87,9 @@ class Notifier:
             return 0
 
     def post(self, loud, text, age=0.0):
-        """Gateway first when it is set up (see the module doc), then Telegram. age: seconds the message waited."""
+        """EN: Gateway first when it is set up (see the module doc), then Telegram. age: seconds the message waited.
+        RU: Сначала шлюз, если он настроен (см. описание модуля), затем Telegram. age: сколько секунд сообщение ждало.
+        """
         if self.visor_ready():
             code = self.visor_post(loud, text)
             if 200 <= code < 300:
@@ -83,7 +98,7 @@ class Notifier:
             if code in (400, 413):
                 log.warning("the alert gateway refused the message: HTTP %s, message dropped", code)
                 self.failed += 1
-                return True   # sending it again won't help
+                return True   # sending it again won't help · повторная отправка не поможет
             if code in (401, 403):
                 log.warning("the alert gateway did not take the key TV_TOKEN (HTTP %s): straight to Telegram", code)
             elif age < self.cfg.tv_fallback or not self.direct_ready():
@@ -95,11 +110,15 @@ class Notifier:
                     f" {int(age // 60)} " + self.t("min", "мин") + "</i>"
             if not self.direct_ready():
                 self.failed += 1
-                return True   # no bot to send it straight: nothing to wait for
+                # EN: no bot to send it straight: nothing to wait for
+                # RU: нет бота для отправки напрямую: ждать нечего
+                return True
         return self.direct_post(loud, text)
 
     def direct_post(self, loud, text):
-        """One try, at most 10 s. The token is only in the URL of this request, never in the logs."""
+        """EN: One try, at most 10 s. The token is only in the URL of this request, never in the logs.
+        RU: Одна попытка, не дольше 10 с. Токен есть только в URL этого запроса и никогда не попадает в журнал.
+        """
         fields = {
             "chat_id": self.cfg.tg_chat,
             "text": text,
@@ -168,13 +187,14 @@ class Notifier:
             except OSError:
                 continue
             if not self.post(loud.strip() == "1", body, age=self.clock() - os.path.getmtime(path)):
-                return  # still offline: next time
+                return  # still offline: next time · сети всё ещё нет: в следующий раз
             try:
                 os.remove(path)
             except OSError:
                 pass
 
-    # --- alerts: loud once, again every ALERT_REPEAT_HOURS while still true, quiet when over ---------
+    # EN: --- alerts: loud once, again every ALERT_REPEAT_HOURS while still true, quiet when over
+    # RU: --- алерты: громко один раз, снова каждые ALERT_REPEAT_HOURS, пока проблема есть, тихо в конце
     def _alert_file(self, key):
         return os.path.join(self.alerts, key)
 
@@ -212,8 +232,11 @@ class Notifier:
         self.notify(False, text)
 
     def forget(self, keep_keys):
-        """Drop the state of save-/lost-/clash- alerts whose image no unit uses any more (silently).
-        start-* files are from an early build of the host hook, which now keeps its state on the host."""
+        """EN: Drop the state of save-/lost-/clash- alerts whose image no unit uses any more (silently).
+          start-* files are from an early build of the host hook, which now keeps its state on the host.
+        RU: Удалить состояние алертов save-/lost-/clash-, образ которых больше не нужен ни одному юниту (без сообщений).
+          Файлы start-* остались от ранней сборки хука на хосте, теперь он хранит состояние на хосте.
+        """
         paths = []
         for prefix in ("save-", "lost-", "clash-", "start-"):
             paths += glob.glob(os.path.join(self.alerts, prefix + "*"))

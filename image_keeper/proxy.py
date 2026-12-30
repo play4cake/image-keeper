@@ -1,15 +1,27 @@
-"""A read-only proxy to the Podman API, for the image-keeper container only.
+"""EN: A read-only proxy to the Podman API, for the image-keeper container only.
 
-It runs in its own container with no network at all and listens on a unix socket in a volume that
-only image-keeper mounts, so nothing on the host network can reach it. It passes on only the requests
-image-keeper makes, with or without a /v1.41/ style version prefix:
+  It runs in its own container with no network at all and listens on a unix socket in a volume that
+  only image-keeper mounts, so nothing on the host network can reach it. It passes on only the requests
+  image-keeper makes, with or without a /v1.41/ style version prefix:
 
-  GET /_ping, GET /version     the healthcheck of the proxy
-  GET /images/json             every image with its ID and tags
-  GET /images/<name>/get       "docker save" of one image
+    GET /_ping, GET /version     the healthcheck of the proxy
+    GET /images/json             every image with its ID and tags
+    GET /images/<name>/get       "docker save" of one image
 
-Everything else gets 403 and never reaches Podman. The request that goes to Podman is built anew from
-the checked path; the client's own headers are dropped, so nothing else can be smuggled through.
+  Everything else gets 403 and never reaches Podman. The request that goes to Podman is built anew from
+  the checked path; the client's own headers are dropped, so nothing else can be smuggled through.
+RU: Прокси к Podman API только для чтения, только для контейнера image-keeper.
+
+  Работает в своём контейнере совсем без сети и слушает unix-сокет в томе, который
+  подключает только image-keeper, поэтому из сети хоста до него не достучаться. Пропускает только запросы,
+  которые делает image-keeper, с префиксом версии вида /v1.41/ или без него:
+
+    GET /_ping, GET /version     проверка здоровья прокси
+    GET /images/json             все образы с их ID и тегами
+    GET /images/<name>/get       "docker save" одного образа
+
+  Всё остальное получает 403 и не доходит до Podman. Запрос к Podman строится заново из
+  проверенного пути; заголовки клиента отбрасываются, поэтому ничего лишнего протащить нельзя.
 """
 
 import logging
@@ -21,9 +33,11 @@ import threading
 
 log = logging.getLogger("image-keeper")
 
-MAX_HEAD = 8192          # request line and headers
-MAX_CLIENTS = 8          # requests at the same time; more are closed at once
-CLIENT_TIMEOUT = 10      # to send the request
+MAX_HEAD = 8192          # request line and headers · строка запроса и заголовки
+# EN: requests at the same time; more are closed at once
+# RU: запросов одновременно; лишние сразу закрываются
+MAX_CLIENTS = 8
+CLIENT_TIMEOUT = 10      # to send the request · на отправку запроса
 
 _PREFIX = r"(?:/v[0-9]{1,2}(?:\.[0-9]{1,3}){0,2})?"
 _NAME = r"[A-Za-z0-9][A-Za-z0-9._:@/-]*"
@@ -31,7 +45,9 @@ _ALLOWED = re.compile(rf"^{_PREFIX}/(?:_ping|version|images/json|images/{_NAME}/
 
 
 def allowed(path):
-    """Only the four requests above, no query string, no "." or ".." parts, no empty parts."""
+    """EN: Only the four requests above, no query string, no "." or ".." parts, no empty parts.
+    RU: Только четыре запроса выше, без строки параметров, без частей "." и "..", без пустых частей.
+    """
     return bool(_ALLOWED.match(path)) and "/." not in path and "//" not in path
 
 
@@ -51,7 +67,7 @@ class _Handler(socketserver.BaseRequestHandler):
             name, _, value = header.partition(b":")
             name = name.strip().lower()
             if name == b"transfer-encoding" or (name == b"content-length" and value.strip() not in (b"", b"0")):
-                ok = False          # a GET with a body: not from image-keeper
+                ok = False          # a GET with a body: not from image-keeper · GET с телом: это не image-keeper
         if not ok or not allowed(path):
             log.warning("refused: %s", line[:120].decode("ascii", "replace"))
             self._reply(conn, 403, "Forbidden", "refused by the image-keeper proxy: images only\n")
@@ -81,7 +97,8 @@ class _Handler(socketserver.BaseRequestHandler):
 
     def _forward(self, conn, path):
         up = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        # "save" of a big image says nothing until the whole archive is ready: wait long
+        # EN: "save" of a big image says nothing until the whole archive is ready: wait long
+        # RU: "save" большого образа молчит, пока не готов весь архив: ждём долго
         up.settimeout(self.server.upstream_timeout)
         sent = False
         try:
@@ -129,9 +146,11 @@ class _Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
 
 
 def serve(listen, upstream, upstream_timeout=1800):
-    """Bind the socket (only root can open it) and return the server; serve_forever() runs it."""
+    """EN: Bind the socket (only root can open it) and return the server; serve_forever() runs it.
+    RU: Открыть сокет (доступен только root) и вернуть сервер; запускает его serve_forever().
+    """
     try:
-        os.unlink(listen)               # left from the last run
+        os.unlink(listen)               # left from the last run · остался от прошлого запуска
     except FileNotFoundError:
         pass
     old = os.umask(0o177)

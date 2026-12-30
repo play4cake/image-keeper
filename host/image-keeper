@@ -1,35 +1,53 @@
 #!/usr/bin/env bash
-# image-keeper (host hook): loads a lost local image back from its copy right before a Quadlet unit
-# starts. The copies are saved by the image-keeper container; this script only reads them.
+# EN: image-keeper (host hook): loads a lost local image back from its copy right before a Quadlet unit
+#   starts. The copies are saved by the image-keeper container; this script only reads them.
 #
-#   image-keeper ensure <unit>   before a unit starts: its image is gone -> load it from the copy
-#   image-keeper status          what is protected and what is not (exit 1 if anything is not)
-#   image-keeper test            send a test message to Telegram
-#   image-keeper version
+#     image-keeper ensure <unit>   before a unit starts: its image is gone -> load it from the copy
+#     image-keeper status          what is protected and what is not (exit 1 if anything is not)
+#     image-keeper test            send a test message to Telegram
+#     image-keeper version
 #
-# It runs from a drop-in for every .container (ExecStartPre=-image-keeper ensure %N), so it works
-# even when the image-keeper container itself is down, and can load the image of that container too.
-# Settings: /etc/container-notify.env (if it exists: one bot for both), then /etc/image-keeper.env
-# on top of it - the same two files the container reads. IMAGE_KEEPER_ENV=<file>: only that file.
-# Logs: journalctl -t image-keeper
+#   It runs from a drop-in for every .container (ExecStartPre=-image-keeper ensure %N), so it works
+#   even when the image-keeper container itself is down, and can load the image of that container too.
+#   Settings: /etc/container-notify.env (if it exists: one bot for both), then /etc/image-keeper.env
+#   on top of it - the same two files the container reads. IMAGE_KEEPER_ENV=<file>: only that file.
+#   Logs: journalctl -t image-keeper
+# RU: image-keeper (хук на хосте): загружает пропавший локальный образ из копии прямо перед запуском
+#   юнита Quadlet. Копии сохраняет контейнер image-keeper, этот скрипт их только читает.
+#
+#     image-keeper ensure <юнит>   перед запуском юнита: его образа нет -> загрузить из копии
+#     image-keeper status          что защищено, а что нет (код 1, если хоть что-то не защищено)
+#     image-keeper test            отправить пробное сообщение в Telegram
+#     image-keeper version
+#
+#   Запускается из drop-in для каждого .container (ExecStartPre=-image-keeper ensure %N), поэтому работает,
+#   даже когда сам контейнер image-keeper не запущен, и может загрузить и его образ.
+#   Настройки: /etc/container-notify.env (если есть: один бот на двоих), затем поверх него
+#   /etc/image-keeper.env - те же два файла читает контейнер. IMAGE_KEEPER_ENV=<файл>: только этот файл.
+#   Журнал: journalctl -t image-keeper
 set -uo pipefail
-# bash 5.2+: otherwise "&" in ${x//a/b} means "the matched text" and html() turns "<" into "<lt;"
-# (Telegram then refuses the whole message). The same line as in container-notify.
+# EN: bash 5.2+: otherwise "&" in ${x//a/b} means "the matched text" and html() turns "<" into "<lt;"
+#   (Telegram then refuses the whole message). The same line as in container-notify.
+# RU: bash 5.2+: иначе "&" в ${x//a/b} означает "найденный текст", и html() превращает "<" в "<lt;"
+#   (тогда Telegram отклоняет всё сообщение). Такая же строка есть в container-notify.
 shopt -u patsub_replacement 2>/dev/null || true
 
 VERSION=1.1.2
 SHARED_ENV=/etc/container-notify.env
 ENV_FILE="${IMAGE_KEEPER_ENV:-/etc/image-keeper.env}"
 
-# Settings come only from the settings files, never from the environment of the unit that starts.
+# EN: Settings come only from the settings files, never from the environment of the unit that starts.
+# RU: Настройки берутся только из файлов настроек, а не из окружения запускаемого юнита.
 SETTINGS=(TG_BOT_TOKEN TG_CHAT_ID TG_THREAD_ID TG_API_URL HOST_LABEL UI_LANG KEEP_REGEX ALERT_REPEAT_HOURS
           LOCK_WAIT KEEP_DIR QUADLET_DIR STATE_DIR LOCK_FILE)
 unset "${SETTINGS[@]}"
 
 now() { printf '%(%s)T' -1; }
 
-# Under systemd stdout already goes to the journal, so there it is logger only (the tag
-# "image-keeper" is then the same in ExecStartPre of other units). In a terminal: also stderr.
+# EN: Under systemd stdout already goes to the journal, so there it is logger only (the tag
+#   "image-keeper" is then the same in ExecStartPre of other units). In a terminal: also stderr.
+# RU: Под systemd stdout и так попадает в журнал, поэтому там пишем только через logger (тогда тег
+#   "image-keeper" одинаковый и в ExecStartPre других юнитов). В терминале: ещё и в stderr.
 log() {
   if command -v logger >/dev/null 2>&1; then
     logger -t image-keeper -- "$*" 2>/dev/null || true
@@ -38,12 +56,16 @@ log() {
   printf '%s\n' "$*" >&2
 }
 
-# A settings file holds plain KEY=value lines, the same that podman --env-file reads: nothing in it
-# is run, and only the keys above are taken. One pair of quotes around a value is dropped. The file
-# holds the bot token, so it must belong to root (or to the user who runs the script) and nobody
-# else may write to it.
+# EN: A settings file holds plain KEY=value lines, the same that podman --env-file reads: nothing in it
+#   is run, and only the keys above are taken. One pair of quotes around a value is dropped. The file
+#   holds the bot token, so it must belong to root (or to the user who runs the script) and nobody
+#   else may write to it.
+# RU: Файл настроек - простые строки KEY=value, такие же читает podman --env-file: ничего из него
+#   не выполняется, берутся только ключи из списка выше. Одна пара кавычек вокруг значения убирается. В файле
+#   лежит токен бота, поэтому он должен принадлежать root (или пользователю, который запускает скрипт),
+#   и больше никто не должен иметь права на запись.
 SETTINGS_FILES=
-load_settings() {   # load_settings <file>
+load_settings() {   # load_settings <file> · load_settings <файл>
   local f="$1" owner mode line key value
   [[ -e "$f" ]] || return 0
   [[ -f "$f" && -r "$f" ]] || { log "can't read $f: its settings are ignored"; return 0; }
@@ -81,7 +103,9 @@ HOST_LABEL="${HOST_LABEL:-$(uname -n)}"
 UI_LANG="${UI_LANG:-en}"
 TG_API_URL="${TG_API_URL:-https://api.telegram.org}"
 
-num() {   # num <variable> <default>: a whole number or the default
+# EN: num <variable> <default>: a whole number or the default
+# RU: num <переменная> <по умолчанию>: целое число или значение по умолчанию
+num() {
   [[ "${!1}" =~ ^[0-9]+$ ]] && return 0
   log "$1 must be a whole number, using $2"
   printf -v "$1" '%s' "$2"
@@ -89,22 +113,29 @@ num() {   # num <variable> <default>: a whole number or the default
 num ALERT_REPEAT_HOURS 24
 num LOCK_WAIT 80
 
-t()    { if [[ "$UI_LANG" == ru ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }   # EN RU
+# EN: arguments: EN RU
+# RU: аргументы: EN RU
+t()    { if [[ "$UI_LANG" == ru ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 html() { local s="${1//&/&amp;}"; s="${s//</&lt;}"; printf '%s' "${s//>/&gt;}"; }
 
 # ---------------------------------------------------------------------------
-# Telegram: optional. Without TG_BOT_TOKEN and TG_CHAT_ID nothing is sent.
+# EN: Telegram: optional. Without TG_BOT_TOKEN and TG_CHAT_ID nothing is sent.
+# RU: Telegram: необязательно. Без TG_BOT_TOKEN и TG_CHAT_ID ничего не отправляется.
 # ---------------------------------------------------------------------------
 tg_ready() { [[ -n "${TG_BOT_TOKEN:-}" && -n "${TG_CHAT_ID:-}" ]] || visor_ready; }
 
-# 1.1.0: the alert gateway telegram-visord, when this host has its client (tv-send and its settings).
-# tv-send signs the message «image-keeper · host», keeps it in its own queue when the gateway is down
-# and sends it straight after TV_FALLBACK_AFTER. Paths can be changed only for the tests.
+# EN: 1.1.0: the alert gateway telegram-visord, when this host has its client (tv-send and its settings).
+#   tv-send signs the message «image-keeper · host», keeps it in its own queue when the gateway is down
+#   and sends it straight after TV_FALLBACK_AFTER. Paths can be changed only for the tests.
+# RU: 1.1.0: шлюз алертов telegram-visord, если на этом хосте есть его клиент (tv-send и его настройки).
+#   tv-send подписывает сообщение «image-keeper · хост», держит его в своей очереди, пока шлюз недоступен,
+#   и отправляет напрямую после TV_FALLBACK_AFTER. Пути меняются только для тестов.
 TV_SEND="${IMAGE_KEEPER_TV_SEND:-/usr/local/sbin/tv-send}"
 TV_CONF="${IMAGE_KEEPER_TV_CONF:-/etc/telegram-visord.env}"
 visor_ready() { [[ -x "$TV_SEND" && -s "$TV_CONF" ]]; }
 
-# visor_post <loud 0|1> <html without our footer>: 0 = sent or queued by tv-send
+# EN: visor_post <loud 0|1> <html without our footer>: 0 = sent or queued by tv-send
+# RU: visor_post <громко 0|1> <html без нашей подписи>: 0 = отправлено или поставлено в очередь tv-send
 visor_post() {
   local level=info rc
   [[ "$1" == 1 ]] && level=crit
@@ -115,8 +146,10 @@ visor_post() {
   return 1
 }
 
-# tg_post <loud 0|1> <html>: one try, at most 10 s (at boot the network may not be up yet).
-# The token goes to curl through stdin, so it is not in the process list.
+# EN: tg_post <loud 0|1> <html>: one try, at most 10 s (at boot the network may not be up yet).
+#   The token goes to curl through stdin, so it is not in the process list.
+# RU: tg_post <громко 0|1> <html>: одна попытка, не дольше 10 с (при загрузке сети может ещё не быть).
+#   Токен передаётся в curl через stdin, поэтому его нет в списке процессов.
 tg_post() {
   local silent=true http
   [[ "$1" == 1 ]] && silent=false
@@ -131,8 +164,10 @@ tg_post() {
 
 footer() { printf '<i>%s</i>' "$(html "🖥 ${HOST_LABEL} · image-keeper")"; }
 
-# notify <loud 0|1> <text>: if Telegram can't be reached now (at boot, for example), the message
-# waits in the outbox; the image-keeper container sends it on its next pass.
+# EN: notify <loud 0|1> <text>: if Telegram can't be reached now (at boot, for example), the message
+#   waits in the outbox; the image-keeper container sends it on its next pass.
+# RU: notify <громко 0|1> <текст>: если Telegram сейчас недоступен (например, при загрузке), сообщение
+#   ждёт в папке outbox; контейнер image-keeper отправит его при следующем проходе.
 notify() {
   tg_ready || return 0
   local text
@@ -145,10 +180,13 @@ notify() {
   queue "$1" "$text"$'\n'"<i>⏳ $(t "sent late, it happened at" "отправлено позже, событие в") $(date '+%F %H:%M')</i>"
 }
 
-# The outbox is in the copies folder, which the container can write to as well. So the file is
-# written from inside that folder (cd -P, then a check of where we really are) and never over an
-# existing name: a link put there can't send it anywhere else.
-queue() {   # queue <loud 0|1> <html>
+# EN: The outbox is in the copies folder, which the container can write to as well. So the file is
+#   written from inside that folder (cd -P, then a check of where we really are) and never over an
+#   existing name: a link put there can't send it anywhere else.
+# RU: Папка outbox лежит в папке копий, куда может писать и контейнер. Поэтому файл создаётся
+#   изнутри этой папки (cd -P, затем проверка, где мы на самом деле) и никогда не пишется поверх
+#   существующего имени: подложенная там ссылка не уведёт его в другое место.
+queue() {   # queue <loud 0|1> <html> · queue <громко 0|1> <html>
   local name rc
   name="$(date +%s%N)-$$.msg"
   (
@@ -167,10 +205,13 @@ queue() {   # queue <loud 0|1> <html>
   esac
 }
 
-# Alerts: a loud message once, then again every ALERT_REPEAT_HOURS while it is still true
-# (0 = never again), and one quiet message when it is over. State: $STATE_DIR/<key>, a folder only
-# root can write to (/run: it starts empty after a reboot, so a start that still fails is told again).
-raise() {   # raise <key> <text>
+# EN: Alerts: a loud message once, then again every ALERT_REPEAT_HOURS while it is still true
+#   (0 = never again), and one quiet message when it is over. State: $STATE_DIR/<key>, a folder only
+#   root can write to (/run: it starts empty after a reboot, so a start that still fails is told again).
+# RU: Алерты: громкое сообщение один раз, затем снова каждые ALERT_REPEAT_HOURS, пока проблема остаётся
+#   (0 = не повторять), и одно тихое, когда она прошла. Состояние: $STATE_DIR/<ключ>, в эту папку пишет только
+#   root (/run: после перезагрузки она пустая, поэтому о запуске, который всё ещё не удаётся, скажем снова).
+raise() {   # raise <key> <text> · raise <ключ> <текст>
   local f="$STATE_DIR/$1" last=0
   if [[ -f "$f" ]]; then
     last=$(<"$f"); [[ "$last" =~ ^[0-9]+$ ]] || last=0
@@ -181,7 +222,7 @@ raise() {   # raise <key> <text>
   notify 1 "$2"
 }
 
-resolve() {   # resolve <key> <text>
+resolve() {   # resolve <key> <text> · resolve <ключ> <текст>
   local f="$STATE_DIR/$1"
   [[ -f "$f" ]] || return 0
   rm -f -- "$f"
@@ -189,30 +230,35 @@ resolve() {   # resolve <key> <text>
 }
 
 # ---------------------------------------------------------------------------
-# Images and copies
+# Images and copies · Образы и копии
 # ---------------------------------------------------------------------------
-# localhost/web:1.2 -> $KEEP_DIR/localhost_web_1.2 (+ .tar.zst with the copy, + .id with the image ID)
+# EN: localhost/web:1.2 -> $KEEP_DIR/localhost_web_1.2 (+ .tar.zst with the copy, + .id with the image ID)
+# RU: localhost/web:1.2 -> $KEEP_DIR/localhost_web_1.2 (+ .tar.zst с копией, + .id с ID образа)
 copy_base() { local s="${1//\//_}"; printf '%s/%s' "$KEEP_DIR" "${s//:/_}"; }
 
-# localhost/web -> localhost/web:latest: the name podman save writes into the archive
+# EN: localhost/web -> localhost/web:latest: the name podman save writes into the archive
+# RU: localhost/web -> localhost/web:latest: имя, которое podman save пишет в архив
 full_name() {
   if [[ "${1##*/}" == *:* ]]; then printf '%s' "$1"; else printf '%s:latest' "$1"; fi
 }
 
-# rootful Quadlet units; users/ holds units of rootless users, they are not ours
+# EN: rootful Quadlet units; users/ holds units of rootless users, they are not ours
+# RU: юниты Quadlet от root; в users/ лежат юниты rootless-пользователей, они не наши
 unit_files() {
   find "$QUADLET_DIR" -path "$QUADLET_DIR/users" -prune -o \( -type f -o -type l \) -name '*.container' -print 2>/dev/null
 }
 
-image_of() {   # image_of <file.container>: the value of Image=
+image_of() {   # image_of <file.container>: the value of Image= · image_of <файл.container>: значение Image=
   local img
   img=$(sed -nE 's/^[[:space:]]*Image[[:space:]]*=[[:space:]]*([^[:space:]]+).*/\1/p' "$1" 2>/dev/null | tail -n1)
   if [[ "$img" =~ ^\"(.*)\"$ || "$img" =~ ^\'(.*)\'$ ]]; then img="${BASH_REMATCH[1]}"; fi
   printf '%s' "$img"
 }
 
-# keep_this <image>: a local image we look after. Not foo.image / foo.build of Quadlet, and not
-# name@sha256:... (an image pinned by digest has no tag to load it back under).
+# EN: keep_this <image>: a local image we look after. Not foo.image / foo.build of Quadlet, and not
+#   name@sha256:... (an image pinned by digest has no tag to load it back under).
+# RU: keep_this <образ>: локальный образ, за которым мы следим. Не foo.image / foo.build из Quadlet и не
+#   name@sha256:... (у образа, закреплённого по digest, нет тега, под которым его загрузить обратно).
 keep_this() {
   [[ -n "$1" && "$1" != *.image && "$1" != *.build && "$1" != *@* && "$1" =~ $KEEP_REGEX ]]
 }
@@ -225,39 +271,51 @@ wanted_images() {
   done < <(unit_files) | sort -u
 }
 
-unit_file() {   # unit_file <unit name without .service>: its .container file
+# EN: unit_file <unit name without .service>: its .container file
+# RU: unit_file <имя юнита без .service>: его файл .container
+unit_file() {
   local u="$1" f
   [[ "$u" =~ ^[A-Za-z0-9@_.:-]+$ ]] || return 1
   f=$(find "$QUADLET_DIR" -path "$QUADLET_DIR/users" -prune -o \( -type f -o -type l \) -name "$u.container" -print -quit 2>/dev/null)
-  if [[ -z "$f" && "$u" == *@* ]]; then   # a template: worker@3 -> worker@.container
+  # EN: a template: worker@3 -> worker@.container
+  # RU: шаблон: worker@3 -> worker@.container
+  if [[ -z "$f" && "$u" == *@* ]]; then
     f=$(find "$QUADLET_DIR" -path "$QUADLET_DIR/users" -prune -o \( -type f -o -type l \) -name "${u%%@*}@.container" -print -quit 2>/dev/null)
   fi
   [[ -n "$f" ]] && printf '%s' "$f"
 }
 
-lock() {   # lock <seconds to wait>
+lock() {   # lock <seconds to wait> · lock <сколько секунд ждать>
   { exec 9>"$LOCK_FILE"; } 2>/dev/null || { log "can't open the lock file $LOCK_FILE"; return 1; }
   flock -w "$1" 9
 }
 
-# archive_name <docker-archive.tar>: the one tag of the one image in it, or nothing. Only the exact
-# form that podman save writes is taken, so podman load can't find anything in the archive that this
-# check did not see (another image, a second name, a key spelled in another way).
+# EN: archive_name <docker-archive.tar>: the one tag of the one image in it, or nothing. Only the exact
+#   form that podman save writes is taken, so podman load can't find anything in the archive that this
+#   check did not see (another image, a second name, a key spelled in another way).
+# RU: archive_name <docker-archive.tar>: единственный тег единственного образа в архиве или ничего. Принимается только
+#   точный вид, который пишет podman save, чтобы podman load не нашёл в архиве то, чего эта
+#   проверка не увидела (другой образ, второе имя, ключ, записанный по-другому).
 archive_name() {
   local list m q='"[^"\\]*"' layer='"[0-9a-f]{64}(/layer)?\.tar"' re LC_ALL=C
   list=$(tar -tf "$1" 2>/dev/null) || return 1
   [[ "$(grep -cxE '(\./)?manifest\.json' <<<"$list")" == 1 ]] || return 1
   m=$(tar -xOf "$1" "$(grep -xE '(\./)?manifest\.json' <<<"$list")" 2>/dev/null | tr -d ' \t\r\n') || return 1
-  [[ -n "$m" && "$m" != *[![:print:]]* ]] || return 1    # ASCII only: no other spelling of a key
+  # EN: ASCII only: no other spelling of a key
+  # RU: только ASCII: другой записи ключа быть не может
+  [[ -n "$m" && "$m" != *[![:print:]]* ]] || return 1
   re="^\[\{\"Config\":\"[0-9a-f]{64}\.json\",\"RepoTags\":\[($q)\],\"Layers\":\[($layer(,$layer)*)?\]\}\]$"
   [[ "$m" =~ $re ]] || return 1
   m="${BASH_REMATCH[1]}"
   printf '%s' "${m:1:${#m}-2}"
 }
 
-# load_copy <copy.tar.zst> <image>: the copies folder can be written by the container too, so a copy
-# is not loaded as it is: it is unpacked into a folder only root can open, and loaded only if it
-# holds exactly the image the unit asks for.
+# EN: load_copy <copy.tar.zst> <image>: the copies folder can be written by the container too, so a copy
+#   is not loaded as it is: it is unpacked into a folder only root can open, and loaded only if it
+#   holds exactly the image the unit asks for.
+# RU: load_copy <копия.tar.zst> <образ>: в папку копий может писать и контейнер, поэтому копия
+#   не загружается как есть: она распаковывается в папку, которую может открыть только root, и загружается,
+#   только если в ней ровно тот образ, который нужен юниту.
 load_copy() {
   local copy="$1" want got tmp rc=1
   want=$(full_name "$2")
@@ -284,10 +342,14 @@ cmd_ensure() {
     resolve "start-$unit" "$(t "✅ $unit: image $img is there again." "✅ $unit: образ $img снова на месте.")"
     return 0
   fi
-  # Units with the same image wait for each other here. A load counts towards TimeoutStartSec of the
-  # unit (90 s by default), so the wait is shorter than that; see LOCK_WAIT.
+  # EN: Units with the same image wait for each other here. A load counts towards TimeoutStartSec of the
+  #   unit (90 s by default), so the wait is shorter than that; see LOCK_WAIT.
+  # RU: Юниты с одним образом ждут здесь друг друга. Загрузка идёт в счёт TimeoutStartSec
+  #   юнита (по умолчанию 90 с), поэтому ожидание короче; см. LOCK_WAIT.
   lock "$LOCK_WAIT" || true
-  podman image exists "$img" && return 0          # another unit with the same image loaded it meanwhile
+  # EN: another unit with the same image loaded it meanwhile
+  # RU: за это время его загрузил другой юнит с тем же образом
+  podman image exists "$img" && return 0
   b=$(copy_base "$img")
   if [[ -f "$b.tar.zst" ]]; then
     when=$(date -r "$b.tar.zst" '+%F %H:%M')
@@ -353,7 +415,8 @@ cmd_test() {
 }
 
 usage() {
-  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+  local l=EN; [[ "$UI_LANG" == ru ]] && l=RU
+  awk -v l="$l:" 'NR > 1 && !/^#/ {exit} /^# (EN|RU): / {on = $2 == l; sub(/(EN|RU): /, "")} on {sub(/^# ?/, ""); print}' "$0"
   exit "$1"
 }
 

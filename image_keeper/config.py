@@ -1,4 +1,6 @@
-"""Settings from environment variables (the container gets them from an env file)."""
+"""EN: Settings from environment variables (the container gets them from an env file).
+RU: Настройки из переменных окружения (контейнер получает их из env-файла).
+"""
 
 import logging
 import os
@@ -11,7 +13,9 @@ DEFAULT_REGEX = r"^localhost/"
 
 
 def _clean(value):
-    """Env files are often written for bash: drop one pair of surrounding quotes."""
+    """EN: Env files are often written for bash: drop one pair of surrounding quotes.
+    RU: Env-файлы часто пишут для bash: убираем одну пару кавычек вокруг значения.
+    """
     value = (value or "").strip()
     if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
         value = value[1:-1]
@@ -94,7 +98,8 @@ def load(env=None):
         lang="ru" if lang == "ru" else "en",
         log_file_kb=_int(env, "LOG_FILE_KB", 1024, 0, 10**6),
         log_files=_int(env, "LOG_FILES", 3, 1, 20),
-        # 1.1.0: optional alert gateway (telegram-visord). The names are the ones of /etc/telegram-visord.env.
+        # EN: 1.1.0: optional alert gateway (telegram-visord). The names are the ones of /etc/telegram-visord.env.
+        # RU: 1.1.0: необязательный шлюз алертов (telegram-visord). Имена те же, что в /etc/telegram-visord.env.
         tv_url=_clean(env.get("TV_URL", "")).rstrip("/"),
         tv_token=key,
         tv_fallback=_int(env, "TV_FALLBACK_AFTER", 600, 0, 7 * 86400),

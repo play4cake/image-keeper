@@ -1,4 +1,5 @@
-# image-keeper: saves copies of the local images your Quadlet units use (install.sh fills in @...@).
+# EN: image-keeper: saves copies of the local images your Quadlet units use (install.sh fills in @...@).
+# RU: image-keeper: сохраняет копии локальных образов, которые используют ваши юниты Quadlet (install.sh подставляет @...@).
 [Unit]
 Description=image-keeper: copies of local images used by Quadlet units
 Wants=image-keeper-proxy.service
@@ -7,25 +8,35 @@ After=image-keeper-proxy.service
 [Container]
 ContainerName=image-keeper
 Image=localhost/image-keeper:@VERSION@
-# built on this host: never pulled
+# EN: built on this host: never pulled
+# RU: собран на этом хосте: никогда не скачивается
 Pull=never
 Notify=healthy
-# its own network, only to reach Telegram; Podman is reached through the proxy socket (Volume= below)
+# EN: its own network, only to reach Telegram; Podman is reached through the proxy socket (Volume= below)
+# RU: своя сеть, только для доступа к Telegram; к Podman - через сокет прокси (Volume= ниже)
 Network=image-keeper.network
-# the host name is the default label in the messages, as in the host hook
+# EN: the host name is the default label in the messages, as in the host hook
+# RU: имя хоста - подпись в сообщениях по умолчанию, как и в хуке на хосте
 HostName=%H
-# /health and /metrics: not published on the host, but the host itself and the containers on the
-# image-keeper network can open them
+# EN: /health and /metrics: not published on the host, but the host itself and the containers on the
+#   image-keeper network can open them
+# RU: /health и /metrics: на хосте не публикуются, но открыть их могут сам хост и контейнеры в сети
+#   image-keeper
 ExposeHostPort=9890
-# settings: the bot of container-notify (install.sh drops this line if that file does not exist),
-# then /etc/image-keeper.env on top of it; the host hook reads the same two files
+# EN: settings: the bot of container-notify (install.sh drops this line if that file does not exist),
+#   then /etc/image-keeper.env on top of it; the host hook reads the same two files
+# RU: настройки: бот container-notify (install.sh убирает эту строку, если такого файла нет),
+#   затем поверх него /etc/image-keeper.env; хук на хосте читает те же два файла
 EnvironmentFile=/etc/container-notify.env
 EnvironmentFile=/etc/image-keeper.env
-# time zone of the host, for the times in the messages
+# EN: time zone of the host, for the times in the messages
+# RU: часовой пояс хоста, для времени в сообщениях
 Environment=TZ=@TZ@
 Environment=PODMAN_API=unix:///proxy/podman.sock KEEP_DIR=/data QUADLET_DIR=/quadlet STATUS_PORT=9890
-# the Quadlet folder of the host, read only, and the copies. SELinux separation is off for this
-# container: with it on, the Quadlet folder (a system folder) would have to be relabeled
+# EN: the Quadlet folder of the host, read only, and the copies. SELinux separation is off for this
+#   container: with it on, the Quadlet folder (a system folder) would have to be relabeled
+# RU: папка Quadlet с хоста, только чтение, и копии. Разделение SELinux для этого контейнера
+#   выключено: иначе пришлось бы менять метки папки Quadlet (системной папки)
 SecurityLabelDisable=true
 Volume=/etc/containers/systemd:/quadlet:ro
 Volume=/var/lib/image-keeper:/data
