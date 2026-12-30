@@ -84,7 +84,7 @@ A small service in a container saves the copies (it reads Podman through its own
 
 - **The service** reads `Image=` of every `.container` in `/etc/containers/systemd` (subfolders too, `users/` is skipped).
   - Every minute it asks Podman for the list of images. Each image that matches `KEEP_REGEX` (by default `^localhost/`) and has a new ID is saved again: `podman save` through the API, `zstd`, then an atomic rename.
-  - Copies of images that no unit uses any more are removed. If no units are found at all, nothing is removed: that more likely means the units are being rewritten right now.
+  - Copies of images that no unit uses any more are removed. If no units are found at all, nothing is removed: that more likely means the units are being rewritten right now. If a unit file or a folder can't be read, the copies of the images it named stay.
 - **The proxy** is a second container from the same image (`python -m image_keeper proxy`).
   - It has no network at all and listens on a unix socket in a volume that only the service mounts, so nothing on the host network can reach it.
   - It passes on four requests: the list of images, `save` of one image, `_ping` and `version`. Everything else gets 403 and never reaches Podman: the service can't start, stop or delete anything, and it can't see containers or events.
@@ -166,7 +166,7 @@ The installer builds the image (the tests run inside the build), installs the ho
 **Ready image.** Each release is also published to the GitHub Container Registry as `ghcr.io/play4cake/image-keeper:<version>` (and `:latest`). No login is needed:
 
 ```sh
-podman pull ghcr.io/play4cake/image-keeper:1.1.1
+podman pull ghcr.io/play4cake/image-keeper:1.1.2
 ```
 
 The installer still builds its own copy from the source; the ready image is for your own Quadlet files.
@@ -174,7 +174,7 @@ The installer still builds its own copy from the source; the ready image is for 
 **Signed image.** Since 1.1.1 every published image carries a signed build provenance attestation (SLSA): it proves that the image was built by this repository's release workflow from the tagged commit. Check it with GitHub CLI:
 
 ```sh
-gh attestation verify oci://ghcr.io/play4cake/image-keeper:1.1.1 \
+gh attestation verify oci://ghcr.io/play4cake/image-keeper:1.1.2 \
   --repo play4cake/image-keeper
 ```
 
@@ -375,7 +375,7 @@ image-keeper держит на диске копию каждого такого
 
 - **Сервис** читает `Image=` из всех `.container` в `/etc/containers/systemd` (с подпапками, `users/` пропускается).
   - Раз в минуту он спрашивает у Podman список образов. Каждый образ, подходящий под `KEEP_REGEX` (по умолчанию `^localhost/`), у которого сменился ID, сохраняется заново: `podman save` через API, `zstd`, затем атомарное переименование.
-  - Копии образов, которые больше не нужны ни одному юниту, удаляются. Если юнитов не нашлось вообще, ничего не удаляется: скорее всего, их как раз переписывают.
+  - Копии образов, которые больше не нужны ни одному юниту, удаляются. Если юнитов не нашлось вообще, ничего не удаляется: скорее всего, их как раз переписывают. Если файл юнита или папка не читаются, копии названных там образов остаются.
 - **Прокси** работает вторым контейнером из того же образа (`python -m image_keeper proxy`).
   - Сети у него нет совсем: он слушает unix-сокет в томе, который подключён только к сервису, поэтому из сети хоста до него не достать.
   - Он пропускает четыре запроса: список образов, `save` одного образа, `_ping` и `version`. Всё остальное получает 403 и до Podman не доходит: сервис не может ничего запустить, остановить или удалить и не видит ни контейнеров, ни событий.
@@ -457,7 +457,7 @@ sudo ./install.sh
 **Готовый образ.** Каждый релиз публикуется и в GitHub Container Registry: `ghcr.io/play4cake/image-keeper:<версия>` (и `:latest`). Входить в реестр не нужно:
 
 ```sh
-podman pull ghcr.io/play4cake/image-keeper:1.1.1
+podman pull ghcr.io/play4cake/image-keeper:1.1.2
 ```
 
 Установщик по-прежнему собирает образ сам из исходников; готовый образ нужен для своих файлов Quadlet.
@@ -465,7 +465,7 @@ podman pull ghcr.io/play4cake/image-keeper:1.1.1
 **Подпись образа.** Начиная с 1.1.1 у каждого опубликованного образа есть подписанная аттестация происхождения сборки (SLSA): она подтверждает, что образ собран процессом релиза этого репозитория из коммита с тегом. Проверка через GitHub CLI:
 
 ```sh
-gh attestation verify oci://ghcr.io/play4cake/image-keeper:1.1.1 \
+gh attestation verify oci://ghcr.io/play4cake/image-keeper:1.1.2 \
   --repo play4cake/image-keeper
 ```
 
