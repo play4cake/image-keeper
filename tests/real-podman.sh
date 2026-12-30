@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
-# End-to-end test on a real host: root, rootful Podman with Quadlet, systemd, network for two small
-# base images. Use a disposable VM: it installs image-keeper, builds a local image, makes a Quadlet unit,
-# waits for the copy, deletes the image, starts the unit and checks that the image came back.
-# Then it removes everything it made.
-#   sudo bash tests/real-podman.sh
+# EN: End-to-end test on a real host: root, rootful Podman with Quadlet, systemd, network for two small
+#   base images. Use a disposable VM: it installs image-keeper, builds a local image, makes a Quadlet unit,
+#   waits for the copy, deletes the image, starts the unit and checks that the image came back.
+#   Then it removes everything it made.
+#     sudo bash tests/real-podman.sh
+# RU: Сквозной тест на настоящем хосте: root, Podman от root с Quadlet, systemd, сеть для двух маленьких
+#   базовых образов. Берите одноразовую ВМ: он ставит image-keeper, собирает локальный образ, создаёт юнит Quadlet,
+#   ждёт копию, удаляет образ, запускает юнит и проверяет, что образ вернулся.
+#   Затем удаляет всё, что создал.
+#     sudo bash tests/real-podman.sh
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 [[ $EUID -eq 0 ]] || { echo "run it as root on a disposable host" >&2; exit 1; }
@@ -40,7 +45,9 @@ mkdir -p /etc/containers/systemd
 printf '[Container]\nImage=%s\nExec=sleep 3600\n\n[Service]\nRestart=no\n' "$IMG" > "$QF"
 
 ./install.sh
-unit_text=$(systemctl cat "$UNIT" 2>/dev/null || true)      # not in a pipe: grep -q would cut it (pipefail)
+# EN: not in a pipe: grep -q would cut it (pipefail)
+# RU: не в конвейере: grep -q оборвал бы его (pipefail)
+unit_text=$(systemctl cat "$UNIT" 2>/dev/null || true)
 grep -q 'image-keeper ensure' <<<"$unit_text" || fail "Quadlet does not apply container.d drop-ins here"
 systemctl is-active -q image-keeper || fail "the image-keeper container is not running"
 podman exec image-keeper python -m image_keeper healthcheck || fail "image-keeper is not healthy"
@@ -48,7 +55,9 @@ for _ in $(seq 120); do [[ -f "$COPY" ]] && break; sleep 1; done
 [[ -f "$COPY" ]] || fail "no copy 2 minutes after the install"
 echo "ok: the container saved the copy"
 
-ask_proxy() {   # ask_proxy <request line>: the status code the proxy answers image-keeper with
+# EN: ask_proxy <request line>: the status code the proxy answers image-keeper with
+# RU: ask_proxy <строка запроса>: код ответа, который прокси даёт image-keeper
+ask_proxy() {
   podman exec image-keeper python -c 'import socket, sys
 s = socket.socket(socket.AF_UNIX); s.settimeout(10); s.connect("/proxy/podman.sock")
 s.sendall(sys.argv[1].encode() + b"\r\nHost: x\r\n\r\n"); print(s.recv(64).split()[1].decode())' "$1"

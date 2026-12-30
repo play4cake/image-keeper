@@ -1,8 +1,13 @@
-"""The Docker-compatible API of Podman, read only: the list of images and "docker save" of one image.
+"""EN: The Docker-compatible API of Podman, read only: the list of images and "docker save" of one image.
 
-Two GET requests are all we need, so the image-keeper proxy (proxy.py) passes on nothing else:
-  GET /images/json         every image with its ID and tags
-  GET /images/{name}/get   a docker-archive tar of the image, with its tag inside
+  Two GET requests are all we need, so the image-keeper proxy (proxy.py) passes on nothing else:
+    GET /images/json         every image with its ID and tags
+    GET /images/{name}/get   a docker-archive tar of the image, with its tag inside
+RU: Docker-совместимый API Podman, только чтение: список образов и "docker save" одного образа.
+
+  Нужны всего два запроса GET, поэтому прокси image-keeper (proxy.py) не пропускает ничего другого:
+    GET /images/json         все образы с их ID и тегами
+    GET /images/{name}/get   tar образа в формате docker-archive, с тегом внутри
 """
 
 import http.client
@@ -30,10 +35,15 @@ class _UnixConnection(http.client.HTTPConnection):
 
 
 class Api:
-    """url: unix:///proxy/podman.sock (the image-keeper proxy) or http://host:port.
+    """EN: url: unix:///proxy/podman.sock (the image-keeper proxy) or http://host:port.
 
-    timeout: for the list of images; save_timeout: for "save", which says nothing until the whole
-    archive of the image is ready (minutes for a big one)."""
+      timeout: for the list of images; save_timeout: for "save", which says nothing until the whole
+      archive of the image is ready (minutes for a big one).
+    RU: url: unix:///proxy/podman.sock (прокси image-keeper) или http://host:port.
+
+      timeout: для списка образов; save_timeout: для "save", который молчит, пока не готов весь
+      архив образа (для большого - минуты).
+    """
 
     def __init__(self, url, timeout=60, save_timeout=None):
         self.url = url
@@ -69,7 +79,9 @@ class Api:
         return conn, resp
 
     def ping(self):
-        """True if the API answers /_ping (through the proxy: the proxy and Podman both work)."""
+        """EN: True if the API answers /_ping (through the proxy: the proxy and Podman both work).
+        RU: True, если API отвечает на /_ping (через прокси: работают и прокси, и Podman).
+        """
         try:
             conn, resp = self._get("/_ping")
         except ApiError:
@@ -82,7 +94,9 @@ class Api:
             conn.close()
 
     def images(self):
-        """{tag: image ID without "sha256:"} for every tagged image."""
+        """EN: {tag: image ID without "sha256:"} for every tagged image.
+        RU: {тег: ID образа без "sha256:"} для каждого образа с тегом.
+        """
         conn, resp = self._get("/images/json")
         try:
             data = json.loads(resp.read().decode("utf-8"))
@@ -101,7 +115,9 @@ class Api:
         return tags
 
     def export(self, name, out, beat=None):
-        """Write "docker save" of one image to the file object out; returns the number of bytes."""
+        """EN: Write "docker save" of one image to the file object out; returns the number of bytes.
+        RU: Записать "docker save" одного образа в файловый объект out; возвращает число байт.
+        """
         quoted = urllib.parse.quote(name, safe="/:@")
         conn, resp = self._get(f"/images/{quoted}/get", timeout=self.save_timeout)
         total = 0

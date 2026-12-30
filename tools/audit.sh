@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# Looks for things that must never be published: keys, tokens, passwords, e-mail addresses,
-# public IP addresses, home-folder paths. Scans the git-tracked files (or all files if this is not
-# a git checkout). Add your own regex with AUDIT_EXTRA='word1|word2'.
+# EN: Looks for things that must never be published: keys, tokens, passwords, e-mail addresses,
+#   public IP addresses, home-folder paths. Scans the git-tracked files (or all files if this is not
+#   a git checkout). Add your own regex with AUDIT_EXTRA='word1|word2'.
+# RU: Ищет то, что нельзя публиковать: ключи, токены, пароли, адреса почты,
+#   публичные IP-адреса, пути домашних папок. Проверяет файлы из git (или все файлы, если это
+#   не копия git). Своё регулярное выражение добавляется через AUDIT_EXTRA='word1|word2'.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if git rev-parse --git-dir >/dev/null 2>&1; then mapfile -d '' files < <(git ls-files -z --cached --others --exclude-standard)
 else mapfile -d '' files < <(find . -type f -not -path './.git/*' -print0); fi
 bad=0
-check() {  # NAME REGEX
+check() {  # arguments: NAME REGEX · аргументы: ИМЯ РЕГУЛЯРНОЕ_ВЫРАЖЕНИЕ
   local hits
-  # documentation addresses (RFC 5737), loopback and 0.0.0.0 are fine; long lines are cut for display
+  # EN: documentation addresses (RFC 5737), loopback and 0.0.0.0 are fine; long lines are cut for display
+  # RU: адреса для документации (RFC 5737), loopback и 0.0.0.0 допустимы; длинные строки обрезаются при выводе
   hits=$(grep -InE -e "$2" -- "${files[@]}" 2>/dev/null | grep -vE '^(\./)?tools/audit\.sh:' \
          | grep -vE '(^|[^0-9.])(192\.0\.2|198\.51\.100|203\.0\.113|127\.0\.0|0\.0\.0\.0)\.?[0-9]*([^0-9]|$)' | cut -c1-200 || true)
   if [ -n "$hits" ]; then echo "AUDIT FAIL: $1"; echo "$hits" | head -10; bad=1; fi

@@ -1,4 +1,6 @@
-"""Fake Telegram Bot API for tests: accepts every message and writes its text to a log file."""
+"""EN: Fake Telegram Bot API for tests: accepts every message and writes its text to a log file.
+RU: Поддельный Telegram Bot API для тестов: принимает любое сообщение и пишет его текст в файл журнала.
+"""
 import http.server
 import sys
 import urllib.parse

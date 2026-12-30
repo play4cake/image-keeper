@@ -1,4 +1,6 @@
-# image-keeper: holds only the socket of the proxy (podman.sock). The proxy mounts it read-write,
-# image-keeper read only; on the host it is under /var/lib/containers/storage/volumes (root only).
+# EN: image-keeper: holds only the socket of the proxy (podman.sock). The proxy mounts it read-write,
+#   image-keeper read only; on the host it is under /var/lib/containers/storage/volumes (root only).
+# RU: image-keeper: хранит только сокет прокси (podman.sock). Прокси подключает том на запись,
+#   image-keeper - только на чтение; на хосте он в /var/lib/containers/storage/volumes (доступ только у root).
 [Volume]
 VolumeName=image-keeper-proxy

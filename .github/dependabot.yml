@@ -1,5 +1,7 @@
 version: 2
 updates:
+  # EN: versions of the GitHub Actions in .github/workflows (they are pinned by commit SHA)
+  # RU: версии GitHub Actions в .github/workflows (они закреплены по SHA коммита)
   - package-ecosystem: github-actions
     directory: /
     schedule:

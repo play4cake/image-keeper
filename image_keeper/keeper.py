@@ -1,4 +1,6 @@
-"""One pass: which images the units need, which copies are old, save the changed ones, tidy up, alert."""
+"""EN: One pass: which images the units need, which copies are old, save the changed ones, tidy up, alert.
+RU: Один проход: какие образы нужны юнитам, какие копии устарели, сохранить изменившиеся, убрать лишнее, предупредить.
+"""
 
 import glob
 import json
@@ -12,16 +14,22 @@ from .podman import ApiError
 
 log = logging.getLogger("image-keeper")
 
-SOURCES_FILE = "sources.json"      # in KEEP_DIR: which file each copy comes from
+# EN: in KEEP_DIR: which file each copy comes from
+# RU: в KEEP_DIR: из какого файла взята каждая копия
+SOURCES_FILE = "sources.json"
 
 
 def copy_name(image):
-    """localhost/web:1.2 -> localhost_web_1.2 (the same rule as the host hook, so both find one file)."""
+    """EN: localhost/web:1.2 -> localhost_web_1.2 (the same rule as the host hook, so both find one file).
+    RU: localhost/web:1.2 -> localhost_web_1.2 (то же правило, что в хуке на хосте, чтобы оба находили один файл).
+    """
     return image.replace("/", "_").replace(":", "_")
 
 
 def lookup_name(image):
-    """The tag Podman lists for an Image= value: no tag means :latest."""
+    """EN: The tag Podman lists for an Image= value: no tag means :latest.
+    RU: Тег, под которым Podman показывает значение Image=: без тега значит :latest.
+    """
     if "@" in image:
         return image
     last = image.rsplit("/", 1)[-1]
@@ -29,8 +37,11 @@ def lookup_name(image):
 
 
 def unit_files(quadlet_dir, errors=None):
-    """Every .container under the Quadlet folder, except users/ (units of rootless users). Folders that
-    can't be listed go to errors: path -> exception."""
+    """EN: Every .container under the Quadlet folder, except users/ (units of rootless users). Folders that
+      can't be listed go to errors: path -> exception.
+    RU: Все .container в папке Quadlet, кроме users/ (юниты rootless-пользователей). Папки, которые
+      не удалось прочитать, попадают в errors: путь -> исключение.
+    """
     found = []
     skip = os.path.join(quadlet_dir, "users")
 
@@ -45,7 +56,9 @@ def unit_files(quadlet_dir, errors=None):
 
 
 def image_of(path):
-    """The value of the last Image= line, without quotes."""
+    """EN: The value of the last Image= line, without quotes.
+    RU: Значение последней строки Image=, без кавычек.
+    """
     image = ""
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
@@ -66,8 +79,12 @@ class Keeper:
         self.clock = clock
         self.lock = threading.Lock()
         self.started = clock()
-        self.beat = 0.0                 # the loop is alive (also moves during a long save)
-        self.api_ok = False             # the last list of images came from the API
+        # EN: the loop is alive (also moves during a long save)
+        # RU: цикл жив (обновляется и во время долгого сохранения)
+        self.beat = 0.0
+        # EN: the last list of images came from the API
+        # RU: последний список образов получен от API
+        self.api_ok = False
         self.api_failing_since = None
         self.units_ok = False
         self._told_no_units = False
@@ -77,16 +94,22 @@ class Keeper:
         self.save_errors = 0
         self.passes = 0
         self.free_bytes = -1
-        self.seen = {}                  # image -> the files that name it, from the last pass
-        self.unread = set()             # files and folders that could not be read in the last pass
-        self.held = set()               # copies kept only because of them
-        self.sources = None             # copy name -> files, see _load_sources
-        self.images = {}                # image -> {"present", "copy_bytes", "copy_time", "up_to_date"}
+        # EN: image -> the files that name it, from the last pass
+        # RU: образ -> файлы, где он назван, с последнего прохода
+        self.seen = {}
+        # EN: files and folders that could not be read in the last pass
+        # RU: файлы и папки, которые не удалось прочитать в последнем проходе
+        self.unread = set()
+        self.held = set()               # copies kept only because of them · копии, оставленные только из-за них
+        self.sources = None             # copy name -> files, see _load_sources · имя копии -> файлы, см. _load_sources
+        # EN: image -> {"present", "copy_bytes", "copy_time", "up_to_date", "has_copy"}
+        # RU: образ -> {"present", "copy_bytes", "copy_time", "up_to_date", "has_copy"}
+        self.images = {}
 
     def touch(self):
         self.beat = self.clock()
 
-    # --- reading ----------------------------------------------------------------------------------
+    # --- reading · чтение -------------------------------------------------------------------------
     def wanted(self):
         self.seen = {}
         errors = {}
@@ -96,16 +119,19 @@ class Keeper:
             except OSError as exc:
                 errors[path] = exc
                 continue
-            # not foo.image / foo.build of Quadlet, and not name@sha256:... (no tag to load it back under)
+            # EN: not foo.image / foo.build of Quadlet, and not name@sha256:... (no tag to load it back under)
+            # RU: не foo.image / foo.build из Quadlet и не name@sha256:... (нет тега, под которым загрузить обратно)
             if image and not image.endswith((".image", ".build")) and "@" not in image \
                     and self.cfg.keep_regex.search(image):
                 self.seen.setdefault(image, set()).add(path)
         self._note_unread(errors)
         return sorted(self.seen)
 
-    # --- which file each copy comes from ----------------------------------------------------------
+    # --- which file each copy comes from · из какого файла каждая копия ---------------------------
     def _load_sources(self):
-        """copy name -> the files its image was seen in. Kept on disk, so it survives a restart."""
+        """EN: copy name -> the files its image was seen in. Kept on disk, so it survives a restart.
+        RU: имя копии -> файлы, в которых встречался её образ. Хранится на диске, поэтому переживает перезапуск.
+        """
         try:
             with open(os.path.join(self.cfg.keep_dir, SOURCES_FILE), encoding="utf-8") as f:
                 data = json.load(f)
@@ -129,7 +155,9 @@ class Keeper:
         self.sources = sources
 
     def _note_unread(self, errors):
-        """Remember what could not be read in this pass; each path is logged once, not every minute."""
+        """EN: Remember what could not be read in this pass; each path is logged once, not every minute.
+        RU: Запомнить, что не удалось прочитать в этом проходе; о каждом пути пишем в журнал один раз, а не каждую минуту.
+        """
         for path, exc in sorted(errors.items()):
             if path not in self.unread:
                 log.warning("can't read %s: %s", path, exc)
@@ -139,8 +167,11 @@ class Keeper:
         return any(path == u or path.startswith(u.rstrip(os.sep) + os.sep) for u in self.unread)
 
     def _may_be_needed(self, name):
-        """A copy that no file asks for now, while some files can't be read: it goes only if the files it
-        came from are known and none of them is among the unreadable ones."""
+        """EN: A copy that no file asks for now, while some files can't be read: it goes only if the files it
+          came from are known and none of them is among the unreadable ones.
+        RU: Копия, которую сейчас не просит ни один файл, когда часть файлов не читается: она удаляется, только если файлы,
+          из которых она взята, известны и ни одного из них нет среди нечитаемых.
+        """
         if not self.unread:
             return False
         known = self.sources.get(name)
@@ -157,9 +188,11 @@ class Keeper:
         except OSError:
             return ""
 
-    # --- writing ----------------------------------------------------------------------------------
+    # --- writing · запись -------------------------------------------------------------------------
     def save(self, image, image_id):
-        """podman save (through the API) | zstd -> .tmp, then rename; the .id file last."""
+        """EN: podman save (through the API) | zstd -> .tmp, then rename; the .id file last.
+        RU: podman save (через API) | zstd -> .tmp, затем переименование; файл .id последним.
+        """
         base = self.base(image)
         tmp = base + ".tmp.tar.zst"
         cmd = ["zstd", "-q", "-f", f"-{self.cfg.zstd_level}", "-T2", "-o", tmp]
@@ -211,16 +244,16 @@ class Keeper:
         except OSError:
             pass
 
-    # --- one pass ---------------------------------------------------------------------------------
+    # --- one pass · один проход -------------------------------------------------------------------
     def run_once(self):
         t = self.n.t
         started = self.clock()
         self.touch()
         os.makedirs(self.cfg.keep_dir, mode=0o700, exist_ok=True)
         for pattern in ("*.tmp.tar.zst", "*.id.tmp", SOURCES_FILE + ".tmp",
-                        "*.tmp.tar"):       # *.tmp.tar: the old bash script
+                        "*.tmp.tar"):       # *.tmp.tar: the old bash script · *.tmp.tar: старый bash-скрипт
             for leftover in glob.glob(os.path.join(self.cfg.keep_dir, pattern)):
-                self._remove(leftover)        # from a run that was killed
+                self._remove(leftover)        # from a run that was killed · от запуска, который был убит
         if self.sources is None:
             self.sources = self._load_sources()
         self.n.flush()
@@ -259,14 +292,17 @@ class Keeper:
                     f"✅ Место снова есть (свободно {free_mb} МБ), копии образов обновляются."))
 
         state = {}
-        owners = {}                     # copy name -> the image that has it
+        # EN: copy name -> the image that has it
+        # RU: имя копии -> образ, которому она принадлежит
+        owners = {}
         clashed = set()
         for image in wanted:
             self.touch()
             base = self.base(image)
             key = copy_name(image)
             if owners.setdefault(key, image) != image:
-                # localhost/a/b:1 and localhost/a_b:1 would write one file: keep only the first one
+                # EN: localhost/a/b:1 and localhost/a_b:1 would write one file: keep only the first one
+                # RU: localhost/a/b:1 и localhost/a_b:1 писали бы в один файл: сохраняем только первый
                 log.error("%s and %s would share one copy file (%s): %s is not kept", owners[key], image, key, image)
                 clashed.add(key)
                 self.n.raise_alert("clash-" + key, t(
@@ -312,8 +348,10 @@ class Keeper:
                 self.n.resolve("clash-" + key, t(f"✅ The copy file of {image} belongs to one image again.",
                                                  f"✅ Файл копии {image} снова принадлежит одному образу."))
 
-        # An empty list more likely means the units are being rewritten right now than that every unit
-        # is gone, so then nothing is deleted.
+        # EN: An empty list more likely means the units are being rewritten right now than that every unit
+        #   is gone, so then nothing is deleted.
+        # RU: Пустой список скорее значит, что юниты прямо сейчас переписывают, а не что все юниты
+        #   исчезли, поэтому тогда ничего не удаляется.
         if wanted:
             keep = {copy_name(i) for i in wanted}
             held = set()
@@ -368,10 +406,13 @@ class Keeper:
         self.n.resolve("api", self.n.t("✅ image-keeper reads the list of images again.",
                                        "✅ image-keeper снова читает список образов."))
 
-    # --- health and metrics -----------------------------------------------------------------------
+    # --- health and metrics · проверка здоровья и метрики -----------------------------------------
     def healthy(self):
-        """Alive and the API answered on the last try. It turns healthy as soon as the first list of
-        images is read, before the first copies are saved: those may take minutes on a new host."""
+        """EN: Alive and the API answered on the last try. It turns healthy as soon as the first list of
+          images is read, before the first copies are saved: those may take minutes on a new host.
+        RU: Цикл жив, и при последней попытке API ответил. Здоров сразу, как только прочитан первый список
+          образов, до сохранения первых копий: на новом хосте это может занять минуты.
+        """
         fresh = self.clock() - self.beat < self.cfg.poll_seconds * 3 + 60
         return self.api_ok and fresh
 

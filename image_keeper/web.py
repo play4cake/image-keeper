@@ -1,16 +1,22 @@
-"""A tiny HTTP server inside the container: /health for the healthcheck, /metrics for Prometheus."""
+"""EN: A tiny HTTP server inside the container: /health for the healthcheck, /metrics for Prometheus.
+RU: Маленький HTTP-сервер внутри контейнера: /health для проверки здоровья, /metrics для Prometheus.
+"""
 
 import http.server
 import threading
 
-MAX_CLIENTS = 8          # requests at the same time; more are closed at once (the pids limit is small)
+# EN: requests at the same time; more are closed at once (the pids limit is small)
+# RU: запросов одновременно; лишние сразу закрываются (лимит pids маленький)
+MAX_CLIENTS = 8
 
 
 def serve(port, keeper, version, host="0.0.0.0"):
     class Handler(http.server.BaseHTTPRequestHandler):
         server_version = "image-keeper"
         sys_version = ""
-        timeout = 10                    # a client that sends nothing does not keep a thread for long
+        # EN: a client that sends nothing does not keep a thread for long
+        # RU: клиент, который ничего не шлёт, не занимает поток надолго
+        timeout = 10
 
         def _send(self, code, body, ctype="text/plain; charset=utf-8"):
             data = body.encode("utf-8")

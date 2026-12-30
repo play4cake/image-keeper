@@ -1,6 +1,9 @@
-# image-keeper: a read-only proxy in front of the Podman socket (the same image, "python -m image_keeper
-# proxy"). It has no network at all: it listens on a unix socket in the volume image-keeper-proxy, which
-# only image-keeper mounts, and passes on only GET of /images/json, /images/<name>/get, /_ping, /version.
+# EN: image-keeper: a read-only proxy in front of the Podman socket (the same image, "python -m image_keeper
+#   proxy"). It has no network at all: it listens on a unix socket in the volume image-keeper-proxy, which
+#   only image-keeper mounts, and passes on only GET of /images/json, /images/<name>/get, /_ping, /version.
+# RU: image-keeper: прокси только для чтения перед сокетом Podman (тот же образ, "python -m image_keeper
+#   proxy"). Сети у него нет совсем: он слушает unix-сокет в томе image-keeper-proxy, который
+#   подключает только image-keeper, и пропускает только GET для /images/json, /images/<name>/get, /_ping, /version.
 [Unit]
 Description=image-keeper: read-only proxy to the Podman socket (images only)
 Wants=podman.socket
@@ -9,14 +12,17 @@ After=podman.socket
 [Container]
 ContainerName=image-keeper-proxy
 Image=localhost/image-keeper:@VERSION@
-# built on this host: never pulled
+# EN: built on this host: never pulled
+# RU: собран на этом хосте: никогда не скачивается
 Pull=never
 Exec=proxy
 Notify=healthy
 Network=none
 Environment=PODMAN_SOCKET=/podman.sock PROXY_SOCKET=/proxy/podman.sock
-# the Podman socket belongs to root (660); SELinux separation is off for this container, otherwise it
-# can't connect to the socket of the container runtime
+# EN: the Podman socket belongs to root (660); SELinux separation is off for this container, otherwise it
+#   can't connect to the socket of the container runtime
+# RU: сокет Podman принадлежит root (660); разделение SELinux для этого контейнера выключено, иначе он
+#   не сможет подключиться к сокету среды контейнеров
 SecurityLabelDisable=true
 Volume=/run/podman/podman.sock:/podman.sock:ro
 Volume=image-keeper-proxy.volume:/proxy
