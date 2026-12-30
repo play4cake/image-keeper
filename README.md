@@ -82,9 +82,16 @@ A small service in a container saves the copies (it reads Podman through its own
 
 </details>
 
-- **The service** reads `Image=` of every `.container` in `/etc/containers/systemd` (subfolders too, `users/` is skipped). Every minute it asks Podman for the list of images. Each image that matches `KEEP_REGEX` (by default `^localhost/`) and has a new ID is saved again: `podman save` through the API, `zstd`, then an atomic rename. Copies of images that no unit uses any more are removed. If no units are found at all, nothing is removed: that more likely means the units are being rewritten right now.
-- **The proxy** is a second container from the same image (`python -m image_keeper proxy`). It has no network at all and listens on a unix socket in a volume that only the service mounts, so nothing on the host network can reach it. It passes on four requests: the list of images, `save` of one image, `_ping` and `version`. Everything else gets 403 and never reaches Podman: the service can't start, stop or delete anything, and it can't see containers or events.
-- **The hook** `image-keeper ensure <unit>` runs before every Quadlet container through one drop-in, `container.d/50-image-keeper.conf`. If the unit's image is there, it does nothing. If it is gone, it unpacks the copy into a folder only root can open and loads it only if the archive holds exactly that one image under that name. A failed load never blocks the start (`ExecStartPre=-`), but the load counts towards the unit's `TimeoutStartSec` (90 s by default): for big images give the unit `TimeoutStartSec=300` in `[Service]`. The hook does not need the service: it works when the service is down, and it brings back the image of the service itself.
+- **The service** reads `Image=` of every `.container` in `/etc/containers/systemd` (subfolders too, `users/` is skipped).
+  - Every minute it asks Podman for the list of images. Each image that matches `KEEP_REGEX` (by default `^localhost/`) and has a new ID is saved again: `podman save` through the API, `zstd`, then an atomic rename.
+  - Copies of images that no unit uses any more are removed. If no units are found at all, nothing is removed: that more likely means the units are being rewritten right now.
+- **The proxy** is a second container from the same image (`python -m image_keeper proxy`).
+  - It has no network at all and listens on a unix socket in a volume that only the service mounts, so nothing on the host network can reach it.
+  - It passes on four requests: the list of images, `save` of one image, `_ping` and `version`. Everything else gets 403 and never reaches Podman: the service can't start, stop or delete anything, and it can't see containers or events.
+- **The hook** `image-keeper ensure <unit>` runs before every Quadlet container through one drop-in, `container.d/50-image-keeper.conf`.
+  - If the unit's image is there, it does nothing. If it is gone, it unpacks the copy into a folder only root can open and loads it only if the archive holds exactly that one image under that name.
+  - A failed load never blocks the start (`ExecStartPre=-`), but the load counts towards the unit's `TimeoutStartSec` (90 s by default): for big images give the unit `TimeoutStartSec=300` in `[Service]`.
+  - The hook does not need the service: it works when the service is down, and it brings back the image of the service itself.
 
 <a id="en-messages"></a>
 ## 🔔 Messages
@@ -112,14 +119,14 @@ A warning comes once and again every `ALERT_REPEAT_HOURS` (24) while it is still
 
 The service answers on port `9890` inside its network. The port is not published, but the host itself and the containers on the `image-keeper` network can open it: it gives counts and image names, no secrets.
 
-- `/health` — `200` while the Podman API answers and the loop is alive, else `503`. The container healthcheck uses it, so with `Notify=healthy` the unit is ready only when it really works.
-- `/metrics` — Prometheus text format:
+- `/health`: `200` while the Podman API answers and the loop is alive, else `503`. The container healthcheck uses it, so with `Notify=healthy` the unit is ready only when it really works.
+- `/metrics`: Prometheus text format.
 
 | Metric | Meaning |
 |---|---|
 | `image_keeper_up` | 1 if the last list of images came from the API |
 | `image_keeper_images` | images the units use (that match `KEEP_REGEX`) |
-| `image_keeper_image_protected{image}` | 1 if the copy matches the image now |
+| `image_keeper_image_protected{image}` | 1 if the copy matches the image now, or the image is gone but its copy exists |
 | `image_keeper_image_present{image}` | 1 if the image is in storage |
 | `image_keeper_copy_bytes{image}`, `image_keeper_copy_timestamp_seconds{image}` | size and time of the copy |
 | `image_keeper_saves_total`, `image_keeper_save_errors_total` | saved copies and failures since the start |
@@ -128,7 +135,11 @@ The service answers on port `9890` inside its network. The port is not published
 | `image_keeper_alerts_active`, `image_keeper_outbox_messages` | open warnings, messages that wait |
 | `image_keeper_telegram_sent_total`, `image_keeper_telegram_failed_total` | Telegram |
 
-To scrape it, put Prometheus into the `image-keeper` network, or call it from inside: `podman exec image-keeper wget -qO- 127.0.0.1:9890/metrics`.
+To scrape it, put Prometheus into the `image-keeper` network. To look at the metrics from inside the container:
+
+```sh
+podman exec image-keeper wget -qO- 127.0.0.1:9890/metrics
+```
 
 <a id="en-need"></a>
 ## 📦 What you need
@@ -152,17 +163,32 @@ The installer builds the image (the tests run inside the build), installs the ho
 
 <p align="center"><img src="docs/terminal-service.png" alt="Terminal: the installer, the log of the service with three saved copies, the report of the once command and the first lines of /metrics" width="90%"><br><sub>The installer, the first copies, <code>once</code> and the beginning of <code>/metrics</code>. image-keeper keeps its own image too. Example data.</sub></p>
 
-**Ready image.** Each release is also published to the GitHub Container Registry: `ghcr.io/play4cake/image-keeper:<version>` (and `:latest`), for example `podman pull ghcr.io/play4cake/image-keeper:1.1.1`. No login is needed. The installer still builds its own copy from the source; the ready image is for your own Quadlet files.
-
-**Signed image.** Since 1.1.1 every published image carries a signed build provenance attestation (SLSA): it proves that the image was built by this repository's release workflow from the tagged commit. To check it, run `gh attestation verify oci://ghcr.io/play4cake/image-keeper:1.1.1 --repo play4cake/image-keeper` (GitHub CLI; the image digest is checked against the attestation).
-
-Telegram is optional. If you already use [container-notify](https://github.com/play4cake/container-notify), image-keeper takes the bot from `/etc/container-notify.env`. Otherwise:
+**Ready image.** Each release is also published to the GitHub Container Registry as `ghcr.io/play4cake/image-keeper:<version>` (and `:latest`). No login is needed:
 
 ```sh
-sudo nano /etc/image-keeper.env     # TG_BOT_TOKEN, TG_CHAT_ID, see image-keeper.env.example
+podman pull ghcr.io/play4cake/image-keeper:1.1.1
+```
+
+The installer still builds its own copy from the source; the ready image is for your own Quadlet files.
+
+**Signed image.** Since 1.1.1 every published image carries a signed build provenance attestation (SLSA): it proves that the image was built by this repository's release workflow from the tagged commit. Check it with GitHub CLI:
+
+```sh
+gh attestation verify oci://ghcr.io/play4cake/image-keeper:1.1.1 \
+  --repo play4cake/image-keeper
+```
+
+The image digest is checked against the attestation.
+
+**Telegram** is optional. If you already use [container-notify](https://github.com/play4cake/container-notify), image-keeper takes the bot from `/etc/container-notify.env`. Otherwise put `TG_BOT_TOKEN` and `TG_CHAT_ID` into the settings file, restart the service and send a test message:
+
+```sh
+sudo nano /etc/image-keeper.env
 sudo systemctl restart image-keeper
 sudo image-keeper test
 ```
+
+All lines of the settings file with explanations are in [`image-keeper.env.example`](image-keeper.env.example).
 
 <a id="en-settings"></a>
 ## 🛠️ Settings
@@ -173,7 +199,7 @@ sudo image-keeper test
 |---|---|---|
 | `TG_BOT_TOKEN`, `TG_CHAT_ID` | — | Telegram bot and chat; without them no messages |
 | `TG_THREAD_ID`, `TG_API_URL` | — | a topic in a group; your own Bot API server |
-| `TV_URL`, `TV_TOKEN`, `TV_FALLBACK_AFTER` | —, —, `600` | optional alert gateway (telegram-visord): the service posts to `${TV_URL}/v1/send`, the hook uses `tv-send` with `/etc/telegram-visord.env`; Telegram straight only when the gateway refuses the key or is down longer than `TV_FALLBACK_AFTER` s |
+| `TV_URL`, `TV_TOKEN`, `TV_FALLBACK_AFTER` | —, —, `600` | optional alert gateway (telegram-visord): the service posts to `${TV_URL}/v1/send`, the hook uses `tv-send` with `/etc/telegram-visord.env`; messages go straight to Telegram only when the gateway refuses the key or is down longer than `TV_FALLBACK_AFTER` s |
 | `HOST_LABEL` | host name | the signature under every message |
 | `UI_LANG` | `en` | `en` or `ru` |
 | `KEEP_REGEX` | `^localhost/` | which `Image=` values to keep; a simple ERE: the hook (bash) and the service (Python) both read it |
@@ -197,15 +223,37 @@ The service also logs to the journal (`LogDriver=journald`), so the system journ
 <a id="en-commands"></a>
 ## ⌨️ Commands
 
+On the host:
+
 ```sh
-sudo image-keeper status                   # every image, whether it is in storage, its copy; exit 1 if something is not protected
-sudo image-keeper ensure web               # what runs before the unit web.service starts
-sudo image-keeper test                     # a test message to Telegram from the host
-sudo podman exec image-keeper python -m image_keeper once        # one pass now, with a short report
-sudo podman exec image-keeper python -m image_keeper send-test   # a test message from the container
-journalctl -u image-keeper                 # what the service did
-journalctl -t image-keeper                 # what the hook did
+sudo image-keeper status
+sudo image-keeper ensure web
+sudo image-keeper test
 ```
+
+- `status`: every image, whether it is in storage, its copy; exit code 1 if something is not protected.
+- `ensure web`: what runs before the unit `web.service` starts.
+- `test`: a test message to Telegram from the host.
+
+In the container:
+
+```sh
+sudo podman exec image-keeper python -m image_keeper once
+sudo podman exec image-keeper python -m image_keeper send-test
+```
+
+- `once`: one pass now, with a short report.
+- `send-test`: a test message from the container.
+
+Logs:
+
+```sh
+journalctl -u image-keeper
+journalctl -t image-keeper
+```
+
+- `-u image-keeper`: what the service did.
+- `-t image-keeper`: what the hook did.
 
 <p align="center"><img src="docs/terminal-restore.svg" alt="Animated terminal: podman system prune removes an image, status shows it is gone, the unit starts and the hook loads the image from the copy, status is fine again" width="90%"><br><sub>An image is pruned and comes back when its unit starts. Example data. A still frame: <a href="docs/terminal-restore.png">terminal-restore.png</a>.</sub></p>
 
@@ -224,10 +272,22 @@ More in [SECURITY.md](SECURITY.md).
 <a id="en-tests"></a>
 ## 🧪 Tests
 
+The service against a fake Podman API and a fake Bot API:
+
 ```sh
-python3 -m unittest discover -s tests -v   # the service against a fake Podman API and a fake Bot API
-bash tests/hook.sh                         # the hook against a fake podman, no root
-sudo bash tests/real-podman.sh             # the whole thing on a disposable VM with real Podman
+python3 -m unittest discover -s tests -v
+```
+
+The hook against a fake `podman`, no root needed:
+
+```sh
+bash tests/hook.sh
+```
+
+The whole thing with real Podman, only on a disposable VM:
+
+```sh
+sudo bash tests/real-podman.sh
 ```
 
 The same unit tests run inside `podman build`: if they fail, there is no image. CI also runs ShellCheck, a secrets audit (`tools/audit.sh`) and the whole chain against a real Podman: the proxy refuses everything but images, a copy is saved through it, and the hook loads the image back from it.
@@ -235,9 +295,16 @@ The same unit tests run inside `podman build`: if they fail, there is no image. 
 <a id="en-remove"></a>
 ## 🧹 Update and remove
 
+Update: a new image is built, the containers restart only if something changed.
+
 ```sh
-git pull && sudo ./install.sh      # update: a new image, the containers restart only if something changed
-sudo ./install.sh --uninstall      # remove the containers, units, hook and drop-in
+git pull && sudo ./install.sh
+```
+
+Remove the containers, units, hook and drop-in:
+
+```sh
+sudo ./install.sh --uninstall
 ```
 
 `--uninstall` keeps the copies (`/var/lib/image-keeper`), the settings and the image. Delete them by hand if you don't need them.
@@ -245,12 +312,12 @@ sudo ./install.sh --uninstall      # remove the containers, units, hook and drop
 <a id="en-problems"></a>
 ## ❓ Problems
 
-- **`warning: Quadlet did not take .../50-image-keeper.conf`** — this Podman is too old for `container.d/` drop-ins. The copies are saved, but nothing loads them. Update Podman.
-- **The container is unhealthy** — `journalctl -u image-keeper -u image-keeper-proxy`. Most often the proxy can't read `/run/podman/podman.sock`: `systemctl enable --now podman.socket`.
-- **No copy of a big image** — look for `could not save` in the log; raise `SAVE_TIMEOUT` or free some disk space.
-- **A unit with a big image fails to start after a prune** — the load counts towards its `TimeoutStartSec`: give that unit `TimeoutStartSec=300` in `[Service]`.
-- **image-keeper does not start after container-notify was removed** — the unit still names `/etc/container-notify.env`, and Podman stops at a missing env file: run `sudo ./install.sh` again.
-- **No messages** — `sudo image-keeper test`. If that works but the container can't send, the container has no way out to the internet.
+- **`warning: Quadlet did not take .../50-image-keeper.conf`**: this Podman is too old for `container.d/` drop-ins. The copies are saved, but nothing loads them. Update Podman.
+- **The container is unhealthy**: `journalctl -u image-keeper -u image-keeper-proxy`. Most often the proxy can't read `/run/podman/podman.sock`: `systemctl enable --now podman.socket`.
+- **No copy of a big image**: look for `could not save` in the log; raise `SAVE_TIMEOUT` or free some disk space.
+- **A unit with a big image fails to start after a prune**: the load counts towards its `TimeoutStartSec`: give that unit `TimeoutStartSec=300` in `[Service]`.
+- **image-keeper does not start after container-notify was removed**: the unit still names `/etc/container-notify.env`, and Podman stops at a missing env file: run `sudo ./install.sh` again.
+- **No messages**: `sudo image-keeper test`. If that works but the container can't send, the container has no way out to the internet.
 
 <a id="en-license"></a>
 ## 📄 License
@@ -306,14 +373,21 @@ image-keeper держит на диске копию каждого такого
 
 </details>
 
-- **Сервис** читает `Image=` из всех `.container` в `/etc/containers/systemd` (с подпапками, `users/` пропускается). Раз в минуту он спрашивает у Podman список образов. Каждый образ, подходящий под `KEEP_REGEX` (по умолчанию `^localhost/`), у которого сменился ID, сохраняется заново: `podman save` через API, `zstd`, затем атомарное переименование. Копии образов, которые больше не нужны ни одному юниту, удаляются. Если юнитов не нашлось вообще, ничего не удаляется: скорее всего, их как раз переписывают.
-- **Прокси** — второй контейнер из того же образа (`python -m image_keeper proxy`). Сети у него нет совсем: он слушает unix-сокет в томе, который подключён только к сервису, поэтому из сети хоста до него не достать. Он пропускает четыре запроса: список образов, `save` одного образа, `_ping` и `version`. Всё остальное получает 403 и до Podman не доходит: сервис не может ничего запустить, остановить или удалить и не видит ни контейнеров, ни событий.
-- **Хук** `image-keeper ensure <юнит>` запускается перед каждым Quadlet-контейнером через один drop-in, `container.d/50-image-keeper.conf`. Образ на месте — ничего не делает. Образа нет — распаковывает копию в папку, куда может зайти только root, и загружает её, только если в архиве ровно этот образ под этим именем. Неудачная загрузка не блокирует старт (`ExecStartPre=-`), но время загрузки входит в `TimeoutStartSec` юнита (по умолчанию 90 с): юнитам с большими образами задайте `TimeoutStartSec=300` в `[Service]`. Сервис хуку не нужен: хук работает, даже когда сервис лежит, и возвращает образ самого сервиса.
+- **Сервис** читает `Image=` из всех `.container` в `/etc/containers/systemd` (с подпапками, `users/` пропускается).
+  - Раз в минуту он спрашивает у Podman список образов. Каждый образ, подходящий под `KEEP_REGEX` (по умолчанию `^localhost/`), у которого сменился ID, сохраняется заново: `podman save` через API, `zstd`, затем атомарное переименование.
+  - Копии образов, которые больше не нужны ни одному юниту, удаляются. Если юнитов не нашлось вообще, ничего не удаляется: скорее всего, их как раз переписывают.
+- **Прокси** работает вторым контейнером из того же образа (`python -m image_keeper proxy`).
+  - Сети у него нет совсем: он слушает unix-сокет в томе, который подключён только к сервису, поэтому из сети хоста до него не достать.
+  - Он пропускает четыре запроса: список образов, `save` одного образа, `_ping` и `version`. Всё остальное получает 403 и до Podman не доходит: сервис не может ничего запустить, остановить или удалить и не видит ни контейнеров, ни событий.
+- **Хук** `image-keeper ensure <юнит>` запускается перед каждым Quadlet-контейнером через один drop-in, `container.d/50-image-keeper.conf`.
+  - Если образ юнита на месте, хук ничего не делает. Если образа нет, он распаковывает копию в папку, куда может зайти только root, и загружает её, только если в архиве ровно этот образ под этим именем.
+  - Неудачная загрузка не блокирует старт (`ExecStartPre=-`), но время загрузки входит в `TimeoutStartSec` юнита (по умолчанию 90 с): юнитам с большими образами задайте `TimeoutStartSec=300` в `[Service]`.
+  - Сервис хуку не нужен: хук работает, даже когда сервис лежит, и возвращает образ самого сервиса.
 
 <a id="ru-messages"></a>
 ## 🔔 Сообщения
 
-Только когда что-то сломалось или починилось. Без настроек Telegram — только в журнал.
+Только когда что-то сломалось или починилось. Без настроек Telegram сервис пишет только в журнал.
 
 <p align="center"><img src="docs/example-ru.png" alt="Сообщения в Telegram" width="600"></p>
 
@@ -336,14 +410,14 @@ image-keeper держит на диске копию каждого такого
 
 Сервис отвечает на порту `9890` внутри своей сети. Порт не публикуется, но открыть его могут сам хост и контейнеры в сети `image-keeper`: там только числа и имена образов, секретов нет.
 
-- `/health` — `200`, пока API Podman отвечает и цикл жив, иначе `503`. На нём healthcheck контейнера, поэтому с `Notify=healthy` юнит готов, только когда сервис правда работает.
-- `/metrics` — текстовый формат Prometheus:
+- `/health`: `200`, пока API Podman отвечает и цикл жив, иначе `503`. Его использует healthcheck контейнера, поэтому с `Notify=healthy` юнит готов, только когда сервис правда работает.
+- `/metrics`: текстовый формат Prometheus.
 
 | Метрика | Что значит |
 |---|---|
 | `image_keeper_up` | 1, если последний список образов пришёл из API |
 | `image_keeper_images` | образы, нужные юнитам (подходящие под `KEEP_REGEX`) |
-| `image_keeper_image_protected{image}` | 1, если копия совпадает с образом |
+| `image_keeper_image_protected{image}` | 1, если копия совпадает с образом сейчас или образа уже нет, а копия есть |
 | `image_keeper_image_present{image}` | 1, если образ есть в хранилище |
 | `image_keeper_copy_bytes{image}`, `image_keeper_copy_timestamp_seconds{image}` | размер и время копии |
 | `image_keeper_saves_total`, `image_keeper_save_errors_total` | сохранённые копии и ошибки с момента старта |
@@ -352,13 +426,17 @@ image-keeper держит на диске копию каждого такого
 | `image_keeper_alerts_active`, `image_keeper_outbox_messages` | открытые предупреждения, сообщения в очереди |
 | `image_keeper_telegram_sent_total`, `image_keeper_telegram_failed_total` | Telegram |
 
-Чтобы собирать метрики, подключите Prometheus к сети `image-keeper` или читайте изнутри: `podman exec image-keeper wget -qO- 127.0.0.1:9890/metrics`.
+Чтобы собирать метрики, подключите Prometheus к сети `image-keeper`. Посмотреть их изнутри контейнера:
+
+```sh
+podman exec image-keeper wget -qO- 127.0.0.1:9890/metrics
+```
 
 <a id="ru-need"></a>
 ## 📦 Что нужно
 
 - Linux с systemd и **rootful** Podman с Quadlet, который применяет drop-in-ы `container.d/` ко всем юнитам (Podman 5 применяет). Установщик это проверяет.
-- bash 5, `zstd`, `curl`, `flock` (util-linux) на хосте — для хука. Чего нет, установщик поставит через `dnf` или `apt`.
+- bash 5, `zstd`, `curl`, `flock` (util-linux) на хосте, для хука. Чего нет, установщик поставит через `dnf` или `apt`.
 - Сеть для первой сборки: образ собирается на вашем хосте из `python:3.13-alpine`. Прокси работает из того же образа.
 - `podman.socket`: через него прокси говорит с Podman; если он выключен, установщик его включит.
 - Место под копии: примерно размер ваших локальных образов, сжатый.
@@ -376,17 +454,32 @@ sudo ./install.sh
 
 <p align="center"><img src="docs/terminal-service.png" alt="Терминал: установщик, журнал сервиса с тремя сохранёнными копиями, отчёт команды once и первые строки /metrics" width="90%"><br><sub>Установщик, первые копии, <code>once</code> и начало <code>/metrics</code>. Свой образ image-keeper тоже хранит. Данные вымышленные.</sub></p>
 
-**Готовый образ.** Каждый релиз публикуется и в GitHub Container Registry: `ghcr.io/play4cake/image-keeper:<версия>` (и `:latest`), например `podman pull ghcr.io/play4cake/image-keeper:1.1.1`. Входить в реестр не нужно. Установщик по-прежнему собирает образ сам из исходников; готовый образ — для своих файлов Quadlet.
-
-**Подпись образа.** Начиная с 1.1.1 у каждого опубликованного образа есть подписанная аттестация происхождения сборки (SLSA): она подтверждает, что образ собран процессом релиза этого репозитория из коммита с тегом. Проверка: `gh attestation verify oci://ghcr.io/play4cake/image-keeper:1.1.1 --repo play4cake/image-keeper` (GitHub CLI; дайджест образа сверяется с аттестацией).
-
-Telegram — по желанию. Если у вас уже стоит [container-notify](https://github.com/play4cake/container-notify), image-keeper возьмёт бота из `/etc/container-notify.env`. Иначе:
+**Готовый образ.** Каждый релиз публикуется и в GitHub Container Registry: `ghcr.io/play4cake/image-keeper:<версия>` (и `:latest`). Входить в реестр не нужно:
 
 ```sh
-sudo nano /etc/image-keeper.env     # TG_BOT_TOKEN, TG_CHAT_ID, см. image-keeper.env.example
+podman pull ghcr.io/play4cake/image-keeper:1.1.1
+```
+
+Установщик по-прежнему собирает образ сам из исходников; готовый образ нужен для своих файлов Quadlet.
+
+**Подпись образа.** Начиная с 1.1.1 у каждого опубликованного образа есть подписанная аттестация происхождения сборки (SLSA): она подтверждает, что образ собран процессом релиза этого репозитория из коммита с тегом. Проверка через GitHub CLI:
+
+```sh
+gh attestation verify oci://ghcr.io/play4cake/image-keeper:1.1.1 \
+  --repo play4cake/image-keeper
+```
+
+Дайджест образа сверяется с аттестацией.
+
+**Telegram** не обязателен. Если у вас уже стоит [container-notify](https://github.com/play4cake/container-notify), image-keeper возьмёт бота из `/etc/container-notify.env`. Иначе впишите `TG_BOT_TOKEN` и `TG_CHAT_ID` в файл настроек, перезапустите сервис и отправьте тестовое сообщение:
+
+```sh
+sudo nano /etc/image-keeper.env
 sudo systemctl restart image-keeper
 sudo image-keeper test
 ```
+
+Все строки файла настроек с пояснениями есть в [`image-keeper.env.example`](image-keeper.env.example).
 
 <a id="ru-settings"></a>
 ## 🛠️ Настройки
@@ -397,13 +490,13 @@ sudo image-keeper test
 |---|---|---|
 | `TG_BOT_TOKEN`, `TG_CHAT_ID` | — | бот и чат Telegram; без них сообщений нет |
 | `TG_THREAD_ID`, `TG_API_URL` | — | тема в группе; свой сервер Bot API |
-| `TV_URL`, `TV_TOKEN`, `TV_FALLBACK_AFTER` | —, —, `600` | необязательный шлюз алертов (telegram-visord): сервис шлёт в `${TV_URL}/v1/send`, хук — через `tv-send` с `/etc/telegram-visord.env`; напрямую в Telegram — только если шлюз не принял ключ или недоступен дольше `TV_FALLBACK_AFTER` с |
+| `TV_URL`, `TV_TOKEN`, `TV_FALLBACK_AFTER` | —, —, `600` | необязательный шлюз алертов (telegram-visord): сервис шлёт в `${TV_URL}/v1/send`, хук использует `tv-send` с `/etc/telegram-visord.env`; напрямую в Telegram сообщения идут, только если шлюз не принял ключ или недоступен дольше `TV_FALLBACK_AFTER` с |
 | `HOST_LABEL` | имя хоста | подпись под каждым сообщением |
 | `UI_LANG` | `en` | `en` или `ru` |
 | `KEEP_REGEX` | `^localhost/` | какие `Image=` хранить; простое ERE: его читают и хук (bash), и сервис (Python) |
 | `POLL_SECONDS` | `60` | как часто сервис смотрит список образов |
 | `ZSTD_LEVEL` | `3` | 1 быстро и крупнее … 19 медленно и меньше |
-| `MIN_FREE_MB` | `1024` | места меньше — новых копий нет, одно предупреждение; `0` = не проверять |
+| `MIN_FREE_MB` | `1024` | если места меньше, новых копий нет, одно предупреждение; `0` = не проверять |
 | `ALERT_REPEAT_HOURS` | `24` | повтор предупреждения, пока проблема есть; `0` = никогда |
 | `API_ALERT_MINUTES` | `10` | предупредить, если API Podman не отвечает столько минут |
 | `SAVE_TIMEOUT` | `1800` | секунд на одну копию (Podman готовит весь архив, прежде чем отдать) |
@@ -421,15 +514,37 @@ sudo image-keeper test
 <a id="ru-commands"></a>
 ## ⌨️ Команды
 
+На хосте:
+
 ```sh
-sudo image-keeper status                   # все образы: есть ли в хранилище, копия; код 1, если что-то не защищено
-sudo image-keeper ensure web               # то, что выполняется перед стартом web.service
-sudo image-keeper test                     # тестовое сообщение в Telegram с хоста
-sudo podman exec image-keeper python -m image_keeper once        # один проход сейчас, с короткой сводкой
-sudo podman exec image-keeper python -m image_keeper send-test   # тестовое сообщение из контейнера
-journalctl -u image-keeper                 # что делал сервис
-journalctl -t image-keeper                 # что делал хук
+sudo image-keeper status
+sudo image-keeper ensure web
+sudo image-keeper test
 ```
+
+- `status`: все образы, есть ли они в хранилище, их копии; код выхода 1, если что-то не защищено.
+- `ensure web`: то, что выполняется перед стартом юнита `web.service`.
+- `test`: тестовое сообщение в Telegram с хоста.
+
+В контейнере:
+
+```sh
+sudo podman exec image-keeper python -m image_keeper once
+sudo podman exec image-keeper python -m image_keeper send-test
+```
+
+- `once`: один проход сейчас, с короткой сводкой.
+- `send-test`: тестовое сообщение из контейнера.
+
+Журналы:
+
+```sh
+journalctl -u image-keeper
+journalctl -t image-keeper
+```
+
+- `-u image-keeper`: что делал сервис.
+- `-t image-keeper`: что делал хук.
 
 <p align="center"><img src="docs/terminal-restore.svg" alt="Анимированный терминал: podman system prune удаляет образ, status показывает, что его нет, юнит стартует, и хук загружает образ из копии, status снова в порядке" width="90%"><br><sub>Образ удалён и возвращается при старте юнита. Данные вымышленные. Статичный кадр: <a href="docs/terminal-restore.png">terminal-restore.png</a>.</sub></p>
 
@@ -441,40 +556,59 @@ journalctl -t image-keeper                 # что делал хук
 - Сервис может прочитать все файлы Quadlet (со всеми настройками, которые там держат другие юниты) и все образы, а ещё у него есть выход в интернет для Telegram. Если его взломают, утечь может именно это: обновляйте хост и образ.
 - В папку копий может писать и сервис, поэтому хук не верит копии как есть: распаковывает её в папку, куда может зайти только root, и загружает, только если в ней ровно образ, названный в юните (и подходящий под `KEEP_REGEX`), ровно под этим именем. Своё состояние хук держит в `/run/image-keeper`.
 - Файлы настроек читаются как простые строки `KEY=value`, ничего из них не исполняется; файл, который принадлежит не root или доступен на запись другим, не читается. Токен бота уходит в `curl` через stdin и в журнал не попадает. Имена в сообщениях экранируются для HTML.
-- Копия — это весь образ целиком. Не кладите `/var/lib/image-keeper` (`700`, root) в бэкапы, которые читают другие люди.
+- Копия содержит весь образ целиком. Не кладите `/var/lib/image-keeper` (`700`, root) в бэкапы, которые читают другие люди.
 
-Подробнее — в [SECURITY.md](SECURITY.md).
+Подробнее в [SECURITY.md](SECURITY.md).
 
 <a id="ru-tests"></a>
 ## 🧪 Тесты
 
+Сервис против поддельного API Podman и поддельного Bot API:
+
 ```sh
-python3 -m unittest discover -s tests -v   # сервис против поддельного API Podman и поддельного Bot API
-bash tests/hook.sh                         # хук против поддельного podman, без root
-sudo bash tests/real-podman.sh             # всё целиком на одноразовой ВМ с настоящим Podman
+python3 -m unittest discover -s tests -v
 ```
 
-Те же юнит-тесты идут внутри `podman build`: не прошли — образа нет. В CI ещё ShellCheck, проверка на секреты (`tools/audit.sh`) и вся цепочка с настоящим Podman: прокси отказывает во всём, кроме образов, копия сохраняется через него, хук загружает из неё образ обратно.
+Хук против поддельного `podman`, root не нужен:
+
+```sh
+bash tests/hook.sh
+```
+
+Всё целиком с настоящим Podman, только на одноразовой ВМ:
+
+```sh
+sudo bash tests/real-podman.sh
+```
+
+Те же юнит-тесты идут внутри `podman build`: если они не прошли, образа не будет. В CI ещё ShellCheck, проверка на секреты (`tools/audit.sh`) и вся цепочка с настоящим Podman: прокси отказывает во всём, кроме образов, копия сохраняется через него, хук загружает из неё образ обратно.
 
 <a id="ru-remove"></a>
 ## 🧹 Обновить и удалить
 
+Обновить: собирается новый образ, контейнеры перезапускаются, только если что-то изменилось.
+
 ```sh
-git pull && sudo ./install.sh      # обновить: новый образ, контейнеры перезапускаются, только если что-то изменилось
-sudo ./install.sh --uninstall      # убрать контейнеры, юниты, хук и drop-in
+git pull && sudo ./install.sh
 ```
 
-`--uninstall` оставляет копии (`/var/lib/image-keeper`), настройки и образ. Если не нужны — удалите руками.
+Убрать контейнеры, юниты, хук и drop-in:
+
+```sh
+sudo ./install.sh --uninstall
+```
+
+`--uninstall` оставляет копии (`/var/lib/image-keeper`), настройки и образ. Если не нужны, удалите руками.
 
 <a id="ru-problems"></a>
 ## ❓ Если что-то не так
 
-- **`warning: Quadlet did not take .../50-image-keeper.conf`** — этот Podman слишком старый для drop-in-ов `container.d/`. Копии сохраняются, но загружать их некому. Обновите Podman.
-- **Контейнер unhealthy** — `journalctl -u image-keeper -u image-keeper-proxy`. Чаще всего прокси не может прочитать `/run/podman/podman.sock`: `systemctl enable --now podman.socket`.
-- **Нет копии большого образа** — ищите `could not save` в журнале; увеличьте `SAVE_TIMEOUT` или освободите место.
-- **Юнит с большим образом не стартует после prune** — загрузка входит в его `TimeoutStartSec`: задайте этому юниту `TimeoutStartSec=300` в `[Service]`.
-- **image-keeper не стартует после удаления container-notify** — в юните остался `/etc/container-notify.env`, а без env-файла Podman не запускает контейнер: запустите `sudo ./install.sh` ещё раз.
-- **Нет сообщений** — `sudo image-keeper test`. Если с хоста уходит, а из контейнера нет — у контейнера нет выхода в интернет.
+- **`warning: Quadlet did not take .../50-image-keeper.conf`**: этот Podman слишком старый для drop-in-ов `container.d/`. Копии сохраняются, но загружать их некому. Обновите Podman.
+- **Контейнер unhealthy**: `journalctl -u image-keeper -u image-keeper-proxy`. Чаще всего прокси не может прочитать `/run/podman/podman.sock`: `systemctl enable --now podman.socket`.
+- **Нет копии большого образа**: ищите `could not save` в журнале; увеличьте `SAVE_TIMEOUT` или освободите место.
+- **Юнит с большим образом не стартует после prune**: загрузка входит в его `TimeoutStartSec`: задайте этому юниту `TimeoutStartSec=300` в `[Service]`.
+- **image-keeper не стартует после удаления container-notify**: в юните остался `/etc/container-notify.env`, а без env-файла Podman не запускает контейнер: запустите `sudo ./install.sh` ещё раз.
+- **Нет сообщений**: `sudo image-keeper test`. Если с хоста уходит, а из контейнера нет, у контейнера нет выхода в интернет.
 
 <a id="ru-license"></a>
 ## 📄 Лицензия
